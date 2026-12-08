@@ -1,0 +1,21 @@
+{
+  "name": "armada",
+  "version": "0.19.1",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada of Claude: açılış dashboard'u (Claude/Codex/Antigravity kotaları, günlük token harcaması + projelerin git durumu), aç-kapa komut rehberi, proje hafızası (DEVIR/KARARLAR/KANONIK), /devir, /kontrol, /kur, /armada, günün özeti + alışkanlık önerileri (/oneriler), haftalık/aylık denetim raporu (/denetim)",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  },
+  "userConfig": {
+    "projects": {
+      "type": "string",
+      "multiple": true,
+      "title": "Projeler",
+      "description": "Panelde izlenecek repolar: Ad=Yol, virgülle ayrılır (ör. MyApp=C:/dev/myapp,Oyun=D:/oyun)",
+      "default": []
+    }
+  }
+}

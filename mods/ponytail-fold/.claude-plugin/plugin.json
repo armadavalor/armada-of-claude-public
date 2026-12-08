@@ -1,0 +1,12 @@
+{
+  "name": "ponytail-fold",
+  "version": "0.2.0",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "ponytail bandını ▲/▼ okuyla aç-kapa yapar; her oturum kapalı başlar",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}

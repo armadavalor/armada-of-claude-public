@@ -1,0 +1,25 @@
+{
+  "_comment": "Claude Max $100/$200. Ana oturum opus (medium); kod disi is worker-sonnet/haiku. autoCompact 300k: opus dogal 1M (CC docs), esik compact sonrasi tabanin (105-136k) 40k ustunde olmali. deniedMcpServers: KARAR 11-20 kapali baglayicilar (URL ile, ad degisse de tutar).",
+  "model": "opus",
+  "effortLevel": "medium",
+  "autoCompactWindow": 300000,
+  "deniedMcpServers": [
+    { "serverUrl": "https://mcp.figma.com/*" },
+    { "serverUrl": "https://mcp.heygen.com/*" },
+    { "serverUrl": "https://drivemcp.googleapis.com/*" },
+    { "serverUrl": "https://mcp.higgsfield.ai/*" },
+    { "serverUrl": "https://api.elevenlabs.io/v1/mcp*" }
+  ],
+  "workflowSizeGuideline": "small",
+  "skipWorkflowUsageWarning": true,
+  "env": {
+    "BASH_MAX_OUTPUT_LENGTH": "12000",
+    "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": "0",
+    "CLAUDE_CODE_SUBAGENT_EFFORT": "medium",
+    "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES": "1"
+  },
+  "outputStyle": "Concise",
+  "extraKnownMarketplaces": { "ponytail": { "source": { "source": "github", "repo": "DietrichGebert/ponytail" } } },
+  "enabledPlugins": { "ponytail@ponytail": true },
+  "pluginConfigs": { "ponytail@ponytail": { "options": { "ledger": true, "sendNames": false } } }
+}

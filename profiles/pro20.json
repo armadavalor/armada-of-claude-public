@@ -1,0 +1,25 @@
+{
+  "_comment": "Claude Pro $20. Ana oturum opus (medium); kod disi is sonnet/haiku. Subagent ve /loop pratikte kapali (README). autoCompact 250k: Pro kotasi dar, her tur cache okumasi pencereyle buyur; esik yine taban+40k ustunde. deniedMcpServers: KARAR 11-20 kapali baglayicilar.",
+  "model": "opus",
+  "effortLevel": "medium",
+  "autoCompactWindow": 250000,
+  "deniedMcpServers": [
+    { "serverUrl": "https://mcp.figma.com/*" },
+    { "serverUrl": "https://mcp.heygen.com/*" },
+    { "serverUrl": "https://drivemcp.googleapis.com/*" },
+    { "serverUrl": "https://mcp.higgsfield.ai/*" },
+    { "serverUrl": "https://api.elevenlabs.io/v1/mcp*" }
+  ],
+  "workflowSizeGuideline": "small",
+  "skipWorkflowUsageWarning": true,
+  "env": {
+    "BASH_MAX_OUTPUT_LENGTH": "8000",
+    "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": "0",
+    "CLAUDE_CODE_SUBAGENT_EFFORT": "medium",
+    "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES": "1"
+  },
+  "outputStyle": "Concise",
+  "extraKnownMarketplaces": { "ponytail": { "source": { "source": "github", "repo": "DietrichGebert/ponytail" } } },
+  "enabledPlugins": { "ponytail@ponytail": true },
+  "pluginConfigs": { "ponytail@ponytail": { "options": { "ledger": true, "sendNames": false } } }
+}

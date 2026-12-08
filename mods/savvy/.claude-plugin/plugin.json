@@ -1,0 +1,12 @@
+{
+  "name": "savvy",
+  "version": "0.1.1",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada of Claude: alt ajan paneli (model, süre, token) ve Opus uyarısı",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}

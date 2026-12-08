@@ -1,0 +1,109 @@
+{
+  "version": "1.30",
+  "files": [
+    {
+      "src": "CLAUDE.global.md",
+      "dst": "CLAUDE.md",
+      "keepSwitch": "KeepClaudeMd"
+    },
+    {
+      "src": "rules/core.md",
+      "dst": "rules/core.md"
+    },
+    {
+      "src": "statusline-pace.ps1",
+      "dst": "statusline-pace.ps1"
+    },
+    {
+      "src": "hafiza/hafiza.ps1",
+      "dst": "hafiza/hafiza.ps1"
+    },
+    {
+      "src": "templates/project-CLAUDE.md",
+      "dst": "hafiza/project-CLAUDE.md"
+    },
+    {
+      "src": "agent-board/board.mjs",
+      "dst": "agent-board/board.mjs"
+    }
+  ],
+  "dirs": [
+    {
+      "src": "skills",
+      "dst": "skills"
+    },
+    {
+      "src": "agents",
+      "dst": "agents"
+    },
+    {
+      "src": "templates/project",
+      "dst": "hafiza/project"
+    }
+  ],
+  "mods": {
+    "always": [
+      "armada",
+      "cache-tax",
+      "reflect",
+      "savvy",
+      "donanim",
+      "ponytail-fold",
+      "llm-council"
+    ],
+    "optional": [
+      "kovan",
+      "armada-tema"
+    ],
+    "local": [],
+    "off": [
+      "blast-radius"
+    ]
+  },
+  "external": [
+    {
+      "name": "graphify",
+      "kind": "skill",
+      "source": "github safishamsi/graphify (Windows surumu, graphify-windows)"
+    },
+    {
+      "name": "impeccable",
+      "kind": "skill",
+      "source": "github pbakaus/impeccable (v4.0.2)"
+    },
+    {
+      "name": "design-taste-frontend",
+      "kind": "skill",
+      "source": "github Leonxlnx/taste-skill (symlink ~/.agents/skills)"
+    },
+    {
+      "name": "find-skills",
+      "kind": "skill",
+      "source": "github vercel-labs/skills (symlink ~/.agents/skills)"
+    },
+    {
+      "name": "frontend-design",
+      "kind": "skill",
+      "source": "github anthropics/skills"
+    },
+    {
+      "name": "last30days",
+      "kind": "skill",
+      "source": "github mvanhorn/last30days-skill (v3.11.0)"
+    },
+    {
+      "name": "postgresql",
+      "kind": "skill",
+      "source": "?"
+    },
+    {
+      "name": "webapp-testing",
+      "kind": "skill",
+      "source": "github anthropics/skills"
+    }
+  ],
+  "ignore": [
+    "learned",
+    "synced"
+  ]
+}

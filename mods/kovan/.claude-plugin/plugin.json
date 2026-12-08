@@ -1,0 +1,12 @@
+{
+  "name": "kovan",
+  "version": "0.2.0",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada of Claude: 7/24 kota bilen geliştirme düzeni (vali, kapı, kalp atışı, bekçi, rutinler), /kovan",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}

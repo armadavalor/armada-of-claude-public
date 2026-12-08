@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+*.log
+agent-board/board.json
+agent-board/board.html
+mods/*/.claude-plugin/types/
+mods/*/evals/results/
+mods/*/runs/
+evals/**/results/

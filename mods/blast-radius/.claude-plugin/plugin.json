@@ -1,0 +1,12 @@
+{
+  "name": "blast-radius",
+  "version": "0.1.0",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada of Claude: yıkıcı Bash/PowerShell komut kapısı; kaybı gösterir, /silme-onay ile tek seferlik onay",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}

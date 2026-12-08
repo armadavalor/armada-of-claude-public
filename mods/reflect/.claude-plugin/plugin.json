@@ -1,0 +1,12 @@
+{
+  "name": "reflect",
+  "version": "0.1.2",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada of Claude: düzeltme mesajını ders olarak DERSLER'e kaydetmeyi önerir",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}
