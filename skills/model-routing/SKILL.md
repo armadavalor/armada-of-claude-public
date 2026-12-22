@@ -24,6 +24,7 @@ The main session does work whose context is already set up itself, no matter how
 - Worker prompt: goal and reason, acceptance criterion, what must not be touched, known entry points. Describe the result, not the steps; hand over a diagnosis you already know as "check this", not as a rule. For visual work, ask for the target quality explicitly ("make it visually better", the styles to avoid named).
 - Savings come from giving non-code work to sonnet/haiku, not from making code cheaper. `medium` is the starting point, not the ceiling. `CLAUDE_CODE_SUBAGENT_EFFORT=medium` (profile): a subagent without a stated effort also runs at medium.
 - Parallel exploration (`Explore`/investigator) is `sonnet`.
+- Without `model` in `start_session`, the child takes the main session's model (opus). Name the `model` for a non-code child (sonnet or haiku); leave it empty for code work.
 - In a Workflow, `effort` follows the work: `low` for a mechanical stage, high only for the hardest verify/judge stage. Main session opus, effort=medium (profile); `/effort high` for hard work. The `/effort` setting is specific to a model: it does not carry over to a new model version. An interrupted workflow is not restarted, it is resumed with `p` in `/workflows`.
 
 ## Codex and agy (extra quotas): only if the user asks

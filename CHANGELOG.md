@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.36
+- `tempo`: `deniedMcpServers` may not close a connector in the desktop app; turn it off in the app there.
+- `core.md`: use absolute paths or `git -C` instead of `cd`; the archive read ban also rejected harmless commands that contained `cd`.
+- `model-routing`: name the `model` when a child session does non-code work; left empty, it inherits the main session's model.
+- `research-router`, `cleanup`: descriptions are quoted so strict YAML parsers can read them.
+
 ## 1.35
 - `armada` 0.21.0, new hub: flat dark cards in the kit's green. Each provider (Claude, Codex, Antigravity) has its own quota card with its mark and a usage ring; one, two or three cards share the row, one without numbers takes no room, and a narrow pane stacks them. Kit, skills, Audit and Commands are icon buttons that open their own card.
 - The Antigravity weekly quota is read now, without spending tokens.

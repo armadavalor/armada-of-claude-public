@@ -17,6 +17,7 @@
 - Commit message `<type>: <description>` (feat, fix, refactor, docs, test, chore, perf, ci). New branch: `git push -u`. No force-push to a shared branch: it drops other people's commits.
 
 ## Token discipline (every agent)
+- Shell: use absolute paths or `git -C <repo>` instead of `cd`; a `Read(...)` deny rule on the archive folder can reject harmless read commands that contain `cd`.
 - Test/build/lint output through quiet reporters, usually `| tail -40`; when it is red, read the whole failure.
 - Scope limits what you change, not what you read: follow callers, tests and docs as far as the task needs. Files and leads named in the task are the starting point.
 - A fresh reviewer agent pays off on risky or large changes; a second agent on the same task does not.

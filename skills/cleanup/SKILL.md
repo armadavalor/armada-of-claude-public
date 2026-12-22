@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: Project hygiene and archiving. Finds old/scattered files, mixed-up designs and decisions without a status; after the user chooses, moves them one by one under _archive/ and records it. Triggers: "/cleanup", "clean up the project", "old files got mixed up", "archive", "direction changed", "pivot", "it turned into spaghetti".
+description: 'Project hygiene and archiving. Finds old/scattered files, mixed-up designs and decisions without a status; after the user chooses, moves them one by one under _archive/ and records it. Triggers: "/cleanup", "clean up the project", "old files got mixed up", "archive", "direction changed", "pivot", "it turned into spaghetti".'
 ---
 
 # /cleanup

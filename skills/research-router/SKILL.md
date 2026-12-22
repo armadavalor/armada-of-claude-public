@@ -1,6 +1,6 @@
 ---
 name: research-router
-description: Information-gathering router. Read BEFORE researching the web/docs/repos/videos/articles/files; it says which source to go to, with which tool, in which order. Triggers: "research", "what do the docs say", "how does this library/API work", "how does that repo work", "read this page/PDF", "what does the video say", "find an article", when WebFetch fails.
+description: 'Information-gathering router. Read BEFORE researching the web/docs/repos/videos/articles/files; it says which source to go to, with which tool, in which order. Triggers: "research", "what do the docs say", "how does this library/API work", "how does that repo work", "read this page/PDF", "what does the video say", "find an article", when WebFetch fails.'
 ---
 
 # Research router
