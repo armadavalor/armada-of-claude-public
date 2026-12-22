@@ -1,4 +1,4 @@
-// reflect: offers to save a user correction as a lesson in docs/DERSLER.md. Never auto-saves.
+// reflect: offers to save a user correction as a lesson in docs/LESSONS.md. Never auto-saves.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -6,16 +6,17 @@ import { findDuplicate, isCorrection, lessonLine, mainWorktree, parseLessons, re
 
 type Api = EngineInterface
 
-const LESSONS_REL = 'docs/DERSLER.md'
+const LESSONS_REL = 'docs/LESSONS.md'
 const GIT_TIMEOUT_MS = 10_000
 const PREVIEW_CHARS = 80
+const WRITE_ATTEMPTS = 3
 const TRUSTED_ORIGINS = new Set(['composer', 'bridge', 'sdk'])
-const NO_MEMORY = 'Bu projede hafıza yok — /kur ile kur'
-const SECOND_TIME = 'Bu ders daha önce de kayıtlı (2. kez) — CLAUDE.md YAPMA bölümüne terfi ettirmeyi düşün'
+const NO_MEMORY = 'This project has no memory; set it up with /init-memory'
+const SECOND_TIME = "This lesson was already recorded (2nd time); consider promoting it to the DON'T section of CLAUDE.md"
 
 const reflect = atom({ plugin: 'reflect', key: 'reflect' } as const, { pending: null as string | null })
 
-/** Ana çalışma ağacı: worktree'deyken de ders ana ağacın DERSLER.md'sine gider (worktree silinince kaybolmasın). */
+/** Main working tree: from a worktree the lesson still goes to the main tree's LESSONS.md, so it is not lost with the worktree. */
 async function repoRoot($: Api): Promise<string | null> {
   try {
     const res = await $.process.run(['git', '-C', await $.session.cwd(), 'worktree', 'list', '--porcelain'], { timeoutMs: GIT_TIMEOUT_MS })
@@ -42,12 +43,19 @@ async function saveLesson($: Api, text: string): Promise<string> {
   const root = await repoRoot($)
   if (!root) return NO_MEMORY
   const path = `${root.replace(/[\\/]+$/, '')}/${LESSONS_REL}`
-  const doc = await readText($, path)
-  if (doc === null) return NO_MEMORY
-  const isDuplicate = findDuplicate(parseLessons(doc), singleLine(redact(text))) !== null
   const line = lessonLine(todayIso(await $.clock.now()), text)
-  await $.fs.write(path, `${doc.replace(/\s*$/, '')}\n${line}\n`)
-  return isDuplicate ? SECOND_TIME : 'Ders kaydedildi: docs/DERSLER.md'
+  for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+    // version before text: a write by another session in between makes ours miss instead of erasing it
+    const version = await $.fs.stat(path).then(s => s.version, () => undefined)
+    const doc = await readText($, path)
+    if (doc === null) return NO_MEMORY
+    const isDuplicate = findDuplicate(parseLessons(doc), singleLine(redact(text))) !== null
+    const next = `${doc.replace(/\s*$/, '')}\n${line}\n`
+    // a file system that gives no version leaves nothing to condition on: plain write
+    const res = version === undefined ? await $.fs.write(path, next) : await $.fs.write(path, next, { ifVersion: version })
+    if (!res || res.isSet) return isDuplicate ? SECOND_TIME : 'Lesson saved: docs/LESSONS.md'
+  }
+  throw new Error('LESSONS.md keeps changing')
 }
 
 async function decide($: Api, isSave: boolean): Promise<void> {
@@ -57,7 +65,7 @@ async function decide($: Api, isSave: boolean): Promise<void> {
   try {
     $.ui.toast(await saveLesson($, pending))
   } catch {
-    $.ui.toast('Ders kaydedilemedi')
+    $.ui.toast('Could not save the lesson')
   }
 }
 
@@ -77,9 +85,9 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const mine = (
       <Box key="reflect" gap={1}>
-        <Text wrap="truncate-end" color="warning">{`Düzeltme gibi göründü: bu projenin DERSLER.md'sine kalıcı kural olarak yazayım mı? `}<Text dimColor>{`"${singleLine(pending, PREVIEW_CHARS)}"`}</Text></Text>
-        <Button key="save" label="Kaydet" onPress={() => decide($, true)} />
-        <Button key="skip" label="Geç" onPress={() => decide($, false)} />
+        <Text wrap="truncate-end" color="warning">{`That looked like a correction: save it to this project's LESSONS.md as a lasting rule? `}<Text dimColor>{`"${singleLine(pending, PREVIEW_CHARS)}"`}</Text></Text>
+        <Button key="save" label="Save" onPress={() => decide($, true)} />
+        <Button key="skip" label="Skip" onPress={() => decide($, false)} />
       </Box>
     )
     // AbovePrompt is one band: stack under/over the other mods' rows instead of hiding them.

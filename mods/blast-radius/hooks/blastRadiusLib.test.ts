@@ -7,7 +7,7 @@ import {
 
 const kinds = (cmd: string) => classify(cmd).map(f => f.kind)
 
-test('classify: yıkıcı komutlar işaretlenir', () => {
+test('classify: destructive commands are flagged', () => {
   expect(kinds('rm -rf build')).toEqual(['rm'])
   expect(kinds('rm -R dist')).toEqual(['rm'])
   expect(kinds('rm -fr a b')).toEqual(['rm'])
@@ -26,7 +26,7 @@ test('classify: yıkıcı komutlar işaretlenir', () => {
   expect(kinds('find . -name "*.log" -delete')).toEqual(['find-delete'])
 })
 
-test('classify: zararsız komutlar işaretlenmez', () => {
+test('classify: harmless commands are not flagged', () => {
   const safe = [
     'rm file.txt', 'rm -f file.txt', 'ls -la', 'git reset --soft HEAD~1', 'git reset HEAD file', 'git clean -n -fd',
     'git clean -f', 'git checkout main', 'git checkout -- src/a.ts', 'git restore --staged .', 'git status',
@@ -36,7 +36,7 @@ test('classify: zararsız komutlar işaretlenmez', () => {
   for (const c of safe) expect(kinds(c)).toEqual([])
 })
 
-test('classify: zincir, alt kabuk ve sarmalayıcı', () => {
+test('classify: chains, subshells and wrappers', () => {
   expect(kinds('cd x && rm -rf y')).toEqual(['rm'])
   expect(kinds('echo a; git reset --hard')).toEqual(['git-reset'])
   expect(kinds('bash -c "rm -rf /tmp/x"')).toEqual(['rm'])
@@ -45,7 +45,7 @@ test('classify: zincir, alt kabuk ve sarmalayıcı', () => {
   expect(kinds('echo "rm -rf"')).toEqual([])
 })
 
-test('classify: heredoc gövdesi komut sayılmaz, öncesi/sonrası yakalanır', () => {
+test('classify: a heredoc body is not a command, what comes before and after is caught', () => {
   const body = 'print(s.replace("x","rm -rf other").not.toBe(base))'
   for (const op of ["<<'EOF'", '<<EOF', '<<"EOF"', '<<-EOF']) {
     expect(kinds(`python - ${op}\n${body}\nEOF`)).toEqual([])
@@ -58,14 +58,14 @@ test('classify: heredoc gövdesi komut sayılmaz, öncesi/sonrası yakalanır', 
   expect(kinds("cat <<'EOF'\nrm -rf unterminated")).toEqual([])
 })
 
-test('classify: hedefler', () => {
+test('classify: targets', () => {
   expect(classify('rm -rf a "b c"')[0]?.targets).toEqual(['a', 'b c'])
   expect(classify('Remove-Item -Path C:\\x -Recurse')[0]?.targets).toEqual(['C:\\x'])
   expect(classify('find /tmp/a /tmp/b -name x -delete')[0]?.targets).toEqual(['/tmp/a', '/tmp/b'])
   expect(classify('git reset --hard')[0]?.repo).toBe(true)
 })
 
-test('normalizePath: Windows, MSYS, cygdrive, .. ve büyük/küçük harf', () => {
+test('normalizePath: Windows, MSYS, cygdrive, .. and letter case', () => {
   expect(normalizePath('C:\\Users\\X\\AppData')).toBe('c:/users/x/appdata')
   expect(normalizePath('/c/Users/X/AppData')).toBe('c:/users/x/appdata')
   expect(normalizePath('/cygdrive/c/Users/X')).toBe('c:/users/x')
@@ -73,7 +73,7 @@ test('normalizePath: Windows, MSYS, cygdrive, .. ve büyük/küçük harf', () =
   expect(normalizePath('/tmp/x')).toBe('/tmp/x')
 })
 
-test('isUnderRoot: kısa/uzun ad, MSYS biçimi, kesin alt, kaçış', () => {
+test('isUnderRoot: short/long names, MSYS form, strictly below, escape', () => {
   const long = 'C:\\Users\\DEVUSER-PC\\AppData\\Local\\Temp'
   const short = 'C:\\Users\\DEVUSE~1\\AppData\\Local\\Temp'
   expect(isUnderRoot(`${short}\\claude\\x`, long)).toBe(true)
@@ -86,7 +86,7 @@ test('isUnderRoot: kısa/uzun ad, MSYS biçimi, kesin alt, kaçış', () => {
   expect(isUnderRoot('C:\\other\\Temp\\a', long)).toBe(false)
 })
 
-test('resolveTarget: göreli çözülür, değişken/joker null', () => {
+test('resolveTarget: relative paths resolve, variables and wildcards give null', () => {
   expect(resolveTarget('out', 'C:\\proj')).toBe('c:/proj/out')
   expect(resolveTarget('..\\x', 'C:\\proj\\sub')).toBe('c:/proj/x')
   expect(resolveTarget('$TEMP/x', 'C:\\proj')).toBeNull()
@@ -111,7 +111,7 @@ test('allUnderTemp', () => {
   expect(allUnderTemp([], 'C:\\proj', roots)).toBe(false)
 })
 
-test('onaylar: tek sefer, 5 dk, tam komut', () => {
+test('approvals: once, 5 min, exact command', () => {
   const t0 = 1_000
   const a = addApproval({}, 'rm -rf x', t0)
   expect(hasApproval(a, 'rm -rf x', t0 + 10)).toBe(true)
@@ -120,7 +120,7 @@ test('onaylar: tek sefer, 5 dk, tam komut', () => {
   expect(hasApproval(consumeApproval(a, 'rm -rf x'), 'rm -rf x', t0 + 10)).toBe(false)
 })
 
-test('approvalKey: aynı silme, farklı yazım aynı anahtar', () => {
+test('approvalKey: the same delete written differently gives the same key', () => {
   const cwd = 'C:\\proj'
   const key = (cmd: string) => approvalKey(classify(cmd), cwd)
   const base = key('rm -rf blast-probe')
@@ -133,21 +133,21 @@ test('approvalKey: aynı silme, farklı yazım aynı anahtar', () => {
   expect(approvalKey(classify('rm -rf blast-probe'), 'C:\\elsewhere')).not.toBe(base)
 })
 
-test('formatReason: dosya ve git listesi', () => {
+test('formatReason: file and git lists', () => {
   const findings = classify('rm -rf build')
   const sample = Array.from({ length: 10 }, (_, i) => `build/f${i}`)
   const txt = formatReason('rm -rf build', findings, [{ target: 'build', count: 25, capped: false, sample }], null)
-  expect(txt).toContain('build: 25 dosya')
-  expect(txt).toContain('… ve 15 tane daha')
+  expect(txt).toContain('build: 25 files')
+  expect(txt).toContain('… and 15 more')
   const g = gitSummary(Array.from({ length: 12 }, (_, i) => ` M f${i}.ts`).join('\n'))
   expect(g.total).toBe(12)
   expect(g.entries.length).toBe(10)
   const gt = formatReason('git reset --hard', classify('git reset --hard'), [], g)
-  expect(gt).toContain('git status: 12 değişiklik')
-  expect(formatReason('rm -rf $X', classify('rm -rf $X'), [], null)).toContain('güvenli yanda')
+  expect(gt).toContain('git status: 12 changes')
+  expect(formatReason('rm -rf $X', classify('rm -rf $X'), [], null)).toContain('on the safe side')
 })
 
-test('classify: depo kapsamlı git yıkıcıları', () => {
+test('classify: repo-wide destructive git commands', () => {
   expect(kinds('git stash drop')).toEqual(['git-stash'])
   expect(kinds('git stash drop stash@{1}')).toEqual(['git-stash'])
   expect(kinds('git stash clear')).toEqual(['git-stash'])
@@ -164,7 +164,7 @@ test('classify: depo kapsamlı git yıkıcıları', () => {
     expect(kinds(c)).toEqual([])
 })
 
-test('onaylar: hedefi çözülemeyen bulgu 5 dk saklanmaz, yalnız hemen tekrar', () => {
+test('approvals: an unresolved target is not kept for 5 min, only for an immediate retry', () => {
   const cwd = 'C:\proj'
   const unresolved = approvalKey(classify('rm -rf $X'), cwd)
   const noTarget = approvalKey(classify('xargs rm -rf'), cwd)
@@ -186,7 +186,7 @@ test('onaylar: hedefi çözülemeyen bulgu 5 dk saklanmaz, yalnız hemen tekrar'
   expect(hasApproval(after, resolved, t0 + 10)).toBe(true)
 })
 
-test('joinPath / isAbsolute: ters eğik çizgi', () => {
+test('joinPath / isAbsolute: backslashes', () => {
   const bs = String.fromCharCode(92)
   expect(joinPath(`C:${bs}proj${bs}`, 'x')).toBe(`C:${bs}proj/x`)
   expect(joinPath(`C:${bs}proj${bs}${bs}/`, 'x')).toBe(`C:${bs}proj/x`)

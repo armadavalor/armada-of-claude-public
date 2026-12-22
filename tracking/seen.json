@@ -1,0 +1,6 @@
+{
+  "_note": "Items already seen. Key: URL or 'source:version'. Every run adds the new ones. On the first run (items empty) consider only the last 14 days.",
+  "lastRun": "",
+  "lastClaudeCodeVersion": "",
+  "items": []
+}

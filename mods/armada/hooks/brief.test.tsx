@@ -11,11 +11,11 @@ const SURFACES = ['terminal', 'desktop'] as const
 const bandProps = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} }
 const RUN = { args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } }
 
-const QUOTAS: QuotaRow[] = [{ provider: 'Claude', windows: [{ label: 'haftalık', percentUsed: 40, resetsAt: NOW + 3.5 * DAY }], asOf: NOW, missing: null }]
+const QUOTAS: QuotaRow[] = [{ provider: 'Claude', windows: [{ label: 'weekly', percentUsed: 40, resetsAt: NOW + 3.5 * DAY }], asOf: NOW, missing: null }]
 const ROWS: ProjectRow[] = [
-  { id: 'a', name: 'MyTool', branch: 'main', ahead: 2, behind: 0, dirty: 0, lastCommitAt: 0, lastCommitSubject: '', note: { text: 'testler kaldı', at: NOW, kind: 'devir' }, error: null },
+  { id: 'a', name: 'MyTool', branch: 'main', ahead: 2, behind: 0, dirty: 0, lastCommitAt: 0, lastCommitSubject: '', note: { text: 'tests are left', at: NOW, kind: 'handoff' }, error: null },
 ]
-const SUGGESTION: Suggestion = { id: 'clear-earlier', text: 'küçük işte opus', applyLabel: '/model sonnet', apply: { kind: 'fill', text: '/model sonnet' } }
+const SUGGESTION: Suggestion = { id: 'brake', text: 'opus on a small task', applyLabel: '/model sonnet', fill: '/model sonnet' }
 
 /** Atom reads start from `live`; a key armada writes is mirrored into `live` and read from the engine after. */
 function seedState(on: TestOn, live: Record<string, unknown>) {
@@ -54,25 +54,25 @@ const mountPane = ($: Parameters<Extract<Parameters<typeof test>[1], (...a: neve
   $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
 
 for (const surface of SURFACES) {
-  test(`the pane shows the suggestion on one line with Uygula and Geç on ${surface}`, async ($, on) => {
+  test(`the pane shows the suggestion with Apply and Skip on ${surface}`, async ($, on) => {
     seedState(on, { suggestion: SUGGESTION, quotas: QUOTAS, projects: ROWS })
     const ui = await mountPane($, surface)
-    expect(await ui.find({ text: /💡 küçük işte opus/ })).toBeDefined()
+    expect(await ui.find({ text: 'opus on a small task' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'brief-apply' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'brief-skip' })).toBeDefined()
-    expect(await ui.find({ text: /GÜNÜN ÖZETİ/ })).toBeUndefined()
+    expect(await ui.find({ text: /DAILY BRIEF/ })).toBeUndefined()
   })
 
   test(`band: hub pill carries a 💡 mark, no suggestion text on ${surface}`, async ($, on) => {
     seedState(on, { suggestion: SUGGESTION, quotas: QUOTAS, projects: ROWS })
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'AbovePrompt', props: bandProps })
     expect((await ui.find({ type: 'Button', key: 'hub-toggle' }))?.props.label).toBe('⌂ hub 💡')
-    expect(await ui.find({ text: /küçük işte|7g kota/ })).toBeUndefined()
+    expect(await ui.find({ text: /small task|7d quota/ })).toBeUndefined()
   })
 }
 
-for (const how of ['uygula', 'gec'] as const) {
-  test(`${how === 'uygula' ? 'Uygula fills the prompt' : 'Geç does not act'}, and the rule is snoozed 14 days`, async ($, on) => {
+for (const how of ['apply', 'skip'] as const) {
+  test(`${how === 'apply' ? 'Apply fills the prompt' : 'Skip does not act'}, and the rule is snoozed 14 days`, async ($, on) => {
     const live: Record<string, unknown> = { suggestion: SUGGESTION, quotas: QUOTAS, projects: ROWS }
     const fills: string[] = []
     const stored: Record<string, unknown> = {}
@@ -80,20 +80,20 @@ for (const how of ['uygula', 'gec'] as const) {
     memoryStore(on, stored)
     on('prompt.fill', ($, e) => { fills.push(e.text); return { isFilled: true } })
     const ui = await mountPane($)
-    await ui.press({ key: how === 'uygula' ? 'brief-apply' : 'brief-skip' })
-    expect(fills).toEqual(how === 'uygula' ? ['/model sonnet'] : [])
-    expect(stored.snooze).toEqual({ 'clear-earlier': { until: NOW + 14 * DAY, how } })
+    await ui.press({ key: how === 'apply' ? 'brief-apply' : 'brief-skip' })
+    expect(fills).toEqual(how === 'apply' ? ['/model sonnet'] : [])
+    expect(stored.snooze).toEqual({ brake: { until: NOW + 14 * DAY, how } })
     expect(live.suggestion).toBeNull()
     expect(await ui.find({ type: 'Button', key: 'brief-apply' })).toBeUndefined()
   })
 }
 
-test('/oneriler lists suggestions and counters, and the command itself is counted', async ($, on) => {
+test('/suggestions lists suggestions and counters, and the command itself is counted', async ($, on) => {
   on('clock.now', () => ({ value: NOW }))
   memoryStore(on, {})
   on('session.id', () => ({ value: 's1' }))
-  const first = await $.command.run({ command: 'oneriler', ...RUN })
-  expect(first.text).toMatch(/### Öneriler/)
-  const second = await $.command.run({ command: 'oneriler', ...RUN })
-  expect(second.text).toMatch(/\/oneriler×2/)
+  const first = await $.command.run({ command: 'suggestions', ...RUN })
+  expect(first.text).toMatch(/### Suggestions/)
+  const second = await $.command.run({ command: 'suggestions', ...RUN })
+  expect(second.text).toMatch(/\/suggestions×2/)
 })

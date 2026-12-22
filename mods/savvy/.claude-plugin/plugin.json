@@ -4,7 +4,7 @@
   "engines": {
     "claude-code": ">=2.1.323"
   },
-  "description": "Armada of Claude: alt ajan paneli (model, süre, token) ve Opus uyarısı",
+  "description": "Armada of Claude: subagent panel (model, duration, tokens) and Opus warning",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Armada of Claude"

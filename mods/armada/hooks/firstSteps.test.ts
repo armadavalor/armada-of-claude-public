@@ -10,7 +10,7 @@ test('firstSteps is null once every step is done', () => {
 
 test('firstSteps keeps the order and marks what is done', () => {
   const steps = firstSteps({ isRepo: true, hasClaudeMd: false, hasMemory: false, isListed: true })
-  expect(steps?.map(s => [s.key, s.isDone])).toEqual([['git', true], ['claude', false], ['kur', false], ['hub', true]])
+  expect(steps?.map(s => [s.key, s.isDone])).toEqual([['git', true], ['claude', false], ['init', false], ['hub', true]])
 })
 
 test('a bare folder shows every step open', () => {

@@ -4,36 +4,36 @@ import { test } from 'node:test'
 
 import { pickCodexModel, pickLocalModel, sealPrompt } from './member.mjs'
 
-test('pickCodexModel: listelenen en öncelikli; gizli atlanır; boş/bozuk önbellek null', () => {
+test('pickCodexModel: the highest-priority listed one; hidden ones are skipped; an empty or broken cache gives null', () => {
   const cache = {
     models: [
-      { slug: 'gizli', visibility: 'hide', priority: 0 },
-      { slug: 'ikinci', visibility: 'list', priority: 5 },
-      { slug: 'ilk', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'high' }] },
+      { slug: 'hidden', visibility: 'hide', priority: 0 },
+      { slug: 'second', visibility: 'list', priority: 5 },
+      { slug: 'first', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'high' }] },
     ],
   }
-  assert.equal(pickCodexModel(cache), 'ilk')
+  assert.equal(pickCodexModel(cache), 'first')
   assert.equal(pickCodexModel({ models: [] }), null)
   assert.equal(pickCodexModel(undefined), null)
 })
 
-test('pickLocalModel: en çok parametre; gömme modeli atlanır; eşitlikte boyut; yoksa null', () => {
+test('pickLocalModel: most parameters; embedding models are skipped; size breaks a tie; null when there is none', () => {
   const embed = { name: 'embed', size: 9, details: { parameter_size: '99B' }, capabilities: ['embedding'] }
   const tags = {
     models: [
       embed,
-      { name: 'kucuk', size: 1, details: { parameter_size: '7B' } },
-      { name: 'buyuk-a', size: 2, details: { parameter_size: '14.5B' }, capabilities: ['completion'] },
-      { name: 'buyuk-b', size: 3, details: { parameter_size: '14.5B' } },
+      { name: 'small', size: 1, details: { parameter_size: '7B' } },
+      { name: 'large-a', size: 2, details: { parameter_size: '14.5B' }, capabilities: ['completion'] },
+      { name: 'large-b', size: 3, details: { parameter_size: '14.5B' } },
     ],
   }
-  assert.equal(pickLocalModel(tags), 'buyuk-b')
+  assert.equal(pickLocalModel(tags), 'large-b')
   assert.equal(pickLocalModel({ models: [embed] }), null)
   assert.equal(pickLocalModel(null), null)
 })
 
-test('sealPrompt: Codex istemi dosya okuma yasağıyla sarılır', () => {
-  const sealed = sealPrompt('Soru?')
-  assert.match(sealed, /Dosya okuma/)
-  assert.ok(sealed.endsWith('Soru?'))
+test('sealPrompt: the Codex prompt is wrapped with the ban on reading files', () => {
+  const sealed = sealPrompt('Question?')
+  assert.match(sealed, /Do not read files/)
+  assert.ok(sealed.endsWith('Question?'))
 })

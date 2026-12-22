@@ -1,10 +1,10 @@
 {
   "name": "armada",
-  "version": "0.19.4",
+  "version": "0.20.0",
   "engines": {
-    "claude-code": ">=2.1.323"
+    "claude-code": ">=2.1.333"
   },
-  "description": "Armada of Claude: açılış dashboard'u (Claude/Codex/Antigravity kotaları, günlük token harcaması + projelerin git durumu), aç-kapa komut rehberi, proje hafızası (DEVIR/KARARLAR/KANONIK), /devir, /kontrol, /kur, /armada, günün özeti + alışkanlık önerileri (/oneriler), haftalık/aylık denetim raporu (/denetim)",
+  "description": "Armada of Claude: start dashboard (Claude/Codex/Antigravity quotas, daily token spend + git state of your projects), collapsible command guide, project memory (HANDOFF/DECISIONS/CANONICAL), /handoff, /check, /init-memory, /armada, daily brief + habit suggestions (/suggestions), weekly/monthly audit report (/audit)",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Armada of Claude"
@@ -13,8 +13,8 @@
     "projects": {
       "type": "string",
       "multiple": true,
-      "title": "Projeler",
-      "description": "Panelde izlenecek repolar: Ad=Yol, virgülle ayrılır (ör. MyApp=C:/dev/myapp,Oyun=D:/oyun)",
+      "title": "Projects",
+      "description": "Repos to watch in the panel: Name=Path, separated by commas (e.g. MyApp=C:/dev/myapp,Game=D:/game)",
       "default": []
     }
   }

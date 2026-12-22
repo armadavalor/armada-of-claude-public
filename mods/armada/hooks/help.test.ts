@@ -1,63 +1,69 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { CommandEntry } from './help'
-import { helpItems, helpText, modHelpItems, parseKontrolArgs, parseYon, YON_MAX_CHARS } from './help'
+import { HELP_ITEMS, helpItems, helpText, modHelpItems, parseCheckArgs, parseDirection, DIRECTION_MAX_CHARS } from './help'
 
-test('parseKontrolArgs keeps whitelisted switches case-insensitively, deduped', () => {
-  expect(parseKontrolArgs('')).toEqual({ flags: [], rejected: [] })
-  expect(parseKontrolArgs('-strict -STRICT  -kapi')).toEqual({ flags: ['-Strict', '-Kapi'], rejected: [] })
-  expect(parseKontrolArgs('-Strict; rm -rf')).toEqual({ flags: [], rejected: ['-Strict;', 'rm', '-rf'] })
+test('parseCheckArgs keeps whitelisted switches case-insensitively, deduped', () => {
+  expect(parseCheckArgs('')).toEqual({ flags: [], rejected: [] })
+  expect(parseCheckArgs('-strict -STRICT  -gate')).toEqual({ flags: ['-Strict', '-Gate'], rejected: [] })
+  expect(parseCheckArgs('-Strict; rm -rf')).toEqual({ flags: [], rejected: ['-Strict;', 'rm', '-rf'] })
 })
 
-test('parseYon trims to one safe line, null when empty', () => {
-  expect(parseYon('')).toBeNull()
-  expect(parseYon('  \n ')).toBeNull()
-  expect(parseYon('"Bulmaca"  oyunu\r\nilk `sürüm`')).toBe('Bulmaca oyunu ilk sürüm')
-  expect(parseYon('x'.repeat(YON_MAX_CHARS + 50))?.length).toBe(YON_MAX_CHARS)
+test('parseDirection trims to one safe line, null when empty', () => {
+  expect(parseDirection('')).toBeNull()
+  expect(parseDirection('  \n ')).toBeNull()
+  expect(parseDirection('"Puzzle"  game\r\nfirst `release`')).toBe('Puzzle game first release')
+  expect(parseDirection('x'.repeat(DIRECTION_MAX_CHARS + 50))?.length).toBe(DIRECTION_MAX_CHARS)
 })
 
 const cmd = (name: string, description: string, source: CommandEntry['source'] = 'plugin', plugin?: string): CommandEntry =>
   ({ name, description, source, plugin })
 
 const LOADED: readonly CommandEntry[] = [
-  cmd('donanim', 'Canlı donanım panelini aç/kapat (CPU, RAM, GPU, disk)', 'plugin', 'donanim'),
-  cmd('kovan', 'Kovan paneli; dur, devam, kuru', 'plugin', 'kovan'),
-  cmd('hub', 'Kotalar + projeler', 'plugin', 'armada'),
-  cmd('kur', 'Hafıza kur', 'plugin'),
+  cmd('hardware', 'Open/close the live hardware panel (CPU, RAM, GPU, disk)', 'plugin', 'hardware'),
+  cmd('hive', 'Hive panel; stop, resume, dry', 'plugin', 'hive'),
+  cmd('hub', 'Quotas + projects', 'plugin', 'armada'),
+  cmd('init-memory', 'Set up memory', 'plugin'),
   cmd('cloudflare:wrangler', 'Wrangler', 'plugin', 'cloudflare'),
   cmd('clear', 'Clear conversation', 'builtin'),
-  cmd('notlarim', 'Kullanıcı komutu', 'user'),
-  cmd('silme-onay', '', 'plugin', 'blast-radius'),
+  cmd('my-notes', 'User command', 'user'),
+  cmd('approve-delete', '', 'plugin', 'blast-radius'),
 ]
 
 test('modHelpItems lists other mods with their registered descriptions, sorted', () => {
   expect(modHelpItems(LOADED)).toEqual([
-    { group: 'Modlar', command: '/donanim', when: 'Canlı donanım panelini aç/kapat (CPU, RAM, GPU, disk)', fill: '/donanim' },
-    { group: 'Modlar', command: '/kovan', when: 'Kovan paneli; dur, devam, kuru', fill: '/kovan' },
-    { group: 'Modlar', command: '/silme-onay', when: 'blast-radius', fill: '/silme-onay' },
+    { group: 'Mods', command: '/approve-delete', when: 'blast-radius', fill: '/approve-delete' },
+    { group: 'Mods', command: '/hardware', when: 'Open/close the live hardware panel (CPU, RAM, GPU, disk)', fill: '/hardware' },
+    { group: 'Mods', command: '/hive', when: 'Hive panel; stop, resume, dry', fill: '/hive' },
   ])
 })
 
 test('modHelpItems skips armada, namespaced plugin, builtin, user and mcp commands', () => {
   const names = modHelpItems(LOADED).map(i => i.command)
-  for (const skipped of ['/hub', '/kur', '/cloudflare:wrangler', '/clear', '/notlarim']) expect(names).not.toContain(skipped)
+  for (const skipped of ['/hub', '/init-memory', '/cloudflare:wrangler', '/clear', '/my-notes']) expect(names).not.toContain(skipped)
   expect(modHelpItems([])).toEqual([])
 })
 
-test('helpItems keeps group order: Armada, Modlar, Oturum', () => {
+test('helpItems keeps group order: Armada, Mods, Session', () => {
   const groups = helpItems(LOADED).map(i => i.group)
-  expect(groups.indexOf('Modlar')).toBeGreaterThan(groups.lastIndexOf('Armada'))
-  expect(groups.lastIndexOf('Modlar')).toBeLessThan(groups.indexOf('Oturum'))
+  expect(groups.indexOf('Mods')).toBeGreaterThan(groups.lastIndexOf('Armada'))
+  expect(groups.lastIndexOf('Mods')).toBeLessThan(groups.indexOf('Session'))
 })
 
-test('helpText lists the flow and groups; Modlar only when a mod command is loaded', () => {
+test('helpText lists the flow and groups; Mods only when a mod command is loaded', () => {
   const none = helpText(helpItems([]))
-  expect(none.startsWith('**Günlük akış:**')).toBe(true)
+  expect(none.startsWith('**Daily flow:**')).toBe(true)
   expect(none).toContain('### Armada')
-  expect(none).toContain('### Oturum')
-  expect(none).toContain('`/kontrol`')
-  expect(none).not.toContain('### Modlar')
+  expect(none).toContain('### Session')
+  expect(none).toContain('`/check`')
+  expect(none).not.toContain('### Mods')
   const withMods = helpText(helpItems(LOADED))
-  expect(withMods).toContain('### Modlar')
-  expect(withMods).toContain('- `/kovan` — Kovan paneli; dur, devam, kuru')
+  expect(withMods).toContain('### Mods')
+  expect(withMods).toContain('- `/hive` — Hive panel; stop, resume, dry')
+})
+
+test('no command takes the name of a skill the kit installs: the engine refuses it', () => {
+  // "/tempo" is a skill of the kit: a refused name once took the version label and the timer down with it
+  expect(HELP_ITEMS.map(i => i.fill)).not.toContain('/tempo')
+  expect(HELP_ITEMS.map(i => i.fill)).toContain('/brake')
 })

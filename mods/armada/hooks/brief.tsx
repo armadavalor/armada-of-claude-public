@@ -1,4 +1,4 @@
-// Hub suggestion row + the context warning row for the band. Pure: callbacks come in from register.tsx.
+// The hub's one suggestion. Pure: callbacks come in from register.tsx.
 import type { Elements, RenderSurface } from 'claude-code'
 
 import type { Suggestion } from './habits'
@@ -7,19 +7,17 @@ type El = Elements[RenderSurface]
 
 export type BriefActions = { readonly apply: () => void; readonly skip: () => void }
 
-export const CONTEXT_HIGH_TEXT = 'Bağlam 150k’yı geçti: görev bittiyse /clear, sürecekse /compact <korunacak>.'
-
-/** The day's one suggestion on a single line: 💡 text, Uygula, Geç. */
+/** The only framed block of the pane, so it is the one thing that stands out; the buttons drop under the text on a narrow pane. */
 export function suggestionRow(el: El, s: Suggestion | null, act: BriefActions) {
   if (!s) return null
   const { Box, Text, Button } = el
   return (
-    <Box key="suggestion" gap={1}>
-      <Text wrap="truncate-end">{`💡 ${s.text}`}</Text>
-      <Button key="brief-apply" label={`Uygula: ${s.applyLabel}`} onPress={act.apply} />
-      <Button key="brief-skip" plain label="Geç" onPress={act.skip} />
+    <Box key="suggestion" flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
+      <Text>{s.text}</Text>
+      <Box gap={1}>
+        <Button key="brief-apply" label={`Apply: ${s.applyLabel}`} onPress={act.apply} />
+        <Button key="brief-skip" plain dimColor label="Skip" onPress={act.skip} />
+      </Box>
     </Box>
   )
 }
-
-export const contextHighRow = (el: El) => <el.Text key="armada-context" color="warning">{`⚠ ${CONTEXT_HIGH_TEXT}`}</el.Text>

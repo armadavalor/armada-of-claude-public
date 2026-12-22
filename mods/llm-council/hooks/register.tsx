@@ -1,6 +1,6 @@
-// llm-council: `/council <konu>` (or the model's convene tool) seats a council in this session and
+// llm-council: `/council <topic>` (or the model's convene tool) seats a council in this session and
 // draws it live in a pane: a round table with the members, the speaker lit, the transcript below.
-// Protocol (docs/KARARLAR.md): 1 independent opinions -> 2 anonymous cross-review round(s) + revised
+// Protocol (docs/DECISIONS.md): 1 independent opinions -> 2 anonymous cross-review round(s) + revised
 // view + ranking -> 3 chair synthesis. Claude members go through $.model.complete (the session's own
 // client); Codex and the local model through runner/member.mjs. Every step is one line in
 // runs/<id>/events.jsonl. Nothing runs and no pane opens until a council is convened.
@@ -45,20 +45,20 @@ import { COLOR, H, W, sceneSvg } from './scene'
 type Api = EngineInterface
 
 const PANE = 'llm-council'
-const TITLE = 'Konsey · yuvarlak masa'
+const TITLE = 'Council · round table'
 const DETECT_TIMEOUT_MS = 30_000
 const MODELS_TIMEOUT_MS = 10_000
-const MAX_TOKENS = 32000 // 8000 left Fable empty at high effort on long topics (14 Kas)
+const MAX_TOKENS = 32000 // 8000 left Fable empty at high effort on long topics (14 Nov)
 const TOOL = 'convene'
 const LIVE_STAGES = new Set(['opinions', 'review', 'synthesis'])
-const STOPPED = 'Kullanıcı durdurdu'
+const STOPPED = 'Stopped by the user'
 
 const council = atom({ plugin: 'llm-council', key: 'council' } as const, EMPTY)
 const paneOpen = atom({ plugin: 'llm-council', key: 'paneOpen' } as const, false)
 
 // Module variables start over on reload; a council in flight dies with the module, which is fine.
 let isRunning = false
-// how /council dur reaches the meeting in flight: the abort cuts Claude calls, the stop file the runners
+// how /council stop reaches the meeting in flight: the abort cuts Claude calls, the stop file the runners
 let stopCtl: AbortController | null = null
 let stopFile: string | null = null
 
@@ -68,7 +68,7 @@ type Meeting = { topic: string; members: MemberConfig[]; catalog: Catalog; effor
 async function loadMembers($: Api): Promise<MemberConfig[]> {
   const raw = await $.fs.read(`${$.plugin.root}/council.config.json`)
   const members = (JSON.parse(raw) as { members?: MemberConfig[] }).members ?? []
-  if (!members.length) throw new Error('council.config.json içinde üye yok')
+  if (!members.length) throw new Error('no members in council.config.json')
   return members
 }
 
@@ -78,7 +78,7 @@ async function loadCatalog($: Api): Promise<Catalog> {
     const r = await $.process.run(['node', `${$.plugin.root}/runner/member.mjs`, 'models'], { timeoutMs: MODELS_TIMEOUT_MS })
     return { codex: (JSON.parse(r.stdout) as Pick<Catalog, 'codex'>).codex ?? [], claude: CLAUDE_MODELS }
   } catch (err) {
-    $.ui.log(`llm-council: Codex model listesi okunamadı: ${String(err)}`, { to: 'debug' })
+    $.ui.log(`llm-council: could not read the Codex model list: ${String(err)}`, { to: 'debug' })
     return { codex: [], claude: CLAUDE_MODELS }
   }
 }
@@ -92,15 +92,15 @@ async function resolveModels($: Api, members: readonly MemberConfig[]): Promise<
       const r = await $.process.run(['node', `${$.plugin.root}/runner/member.mjs`, 'detect'], { timeoutMs: DETECT_TIMEOUT_MS })
       found = JSON.parse(r.stdout)
     } catch (err) {
-      found = { codex: { model: null, reason: 'tespit edilemedi' }, local: { model: null, reason: 'tespit edilemedi' } }
-      $.ui.log(`llm-council: üye tespiti başarısız: ${String(err)}`, { to: 'debug' })
+      found = { codex: { model: null, reason: 'detection failed' }, local: { model: null, reason: 'detection failed' } }
+      $.ui.log(`llm-council: member detection failed: ${String(err)}`, { to: 'debug' })
     }
   }
   const out: Record<string, { model: string | null; reason?: string }> = {}
   for (const m of members) {
     if (m.model !== 'auto') out[m.id] = { model: m.model }
-    else if (m.via === 'codex') out[m.id] = found.codex ?? { model: null, reason: 'codex yok' }
-    else if (m.via === 'ollama') out[m.id] = found.local ?? { model: null, reason: 'yerel model yok' }
+    else if (m.via === 'codex') out[m.id] = found.codex ?? { model: null, reason: 'no codex' }
+    else if (m.via === 'ollama') out[m.id] = found.local ?? { model: null, reason: 'no local model' }
     else out[m.id] = { model: m.model }
   }
   return out
@@ -115,7 +115,7 @@ async function ask($: Api, m: MemberConfig, model: string, prompt: string, effor
       return r.isAnswered ? { ok: true, text: r.text } : { ok: false, reason: r.reason }
     }
     const r = await $.process.run(['node', `${$.plugin.root}/runner/member.mjs`, 'ask', m.via, model, effort], { stdin: `${SYSTEM}\n\n${prompt}`, env: { COUNCIL_STOP: stop }, timeoutMs: Math.min(timeoutMs, CALL_CEILING_MS) })
-    return r.exitCode === 0 && r.stdout.trim() ? { ok: true, text: r.stdout } : { ok: false, reason: (r.stderr || `çıkış ${r.exitCode}`).slice(0, 200) }
+    return r.exitCode === 0 && r.stdout.trim() ? { ok: true, text: r.stdout } : { ok: false, reason: (r.stderr || `exit code ${r.exitCode}`).slice(0, 200) }
   } catch (err) {
     return { ok: false, reason: String(err).slice(0, 200) }
   }
@@ -170,7 +170,7 @@ async function runCouncil($: Api, meeting: Meeting, fromModel: boolean, signal: 
     await emit({ t: await now(), type: 'stage', stage: 'opinions' })
     const firsts = await Promise.all(seated().map(async m => ({ m, text: await turn(m, 'opinions', opinionPrompt(topic)) })))
     const opinions = firsts.filter((o): o is { m: MemberConfig; text: string } => o.text !== null)
-    if (!opinions.length) throw new Error('hiçbir üye görüş bildiremedi')
+    if (!opinions.length) throw new Error('no member could give an opinion')
 
     // 2 · anonymous cross-review rounds (none with one voice: nothing to compare). Round 1 reviews the
     // opinions, each later round the last round's revised views, while the budget holds and views differ.
@@ -204,7 +204,7 @@ async function runCouncil($: Api, meeting: Meeting, fromModel: boolean, signal: 
     await emit({ t: await now(), type: 'stage', stage: 'synthesis' })
     const chairSeat = pickChair(seatsFrom(members, resolved).map(s => ({ ...s, status: resolved[s.id]?.model ? s.status : ('dropped' as const) })))
     const chair = chairSeat ? byId.get(chairSeat.id) : undefined
-    if (!chair) throw new Error('başkan kalmadı')
+    if (!chair) throw new Error('no chair left')
     const name = (mid: string) => byId.get(mid)?.name ?? mid
     const final = await turn(
       chair,
@@ -217,38 +217,38 @@ async function runCouncil($: Api, meeting: Meeting, fromModel: boolean, signal: 
         Math.max(round, 1),
       ),
     )
-    if (final === null) throw new Error(`başkan (${chair.name}) sentez yazamadı`)
+    if (final === null) throw new Error(`the chair (${chair.name}) could not write the synthesis`)
 
     const confidence = parseConfidence(final)
     const voices = seatsFrom(members, resolved).map(s => `${s.name} (${s.model})`).join(', ')
-    const rankLine = ranking.length ? `\n\nToplu sıralama: ${ranking.map(rk => `${name(rk.member)} ${rk.avg.toFixed(2)}`).join(' · ')}` : ''
-    const budget = budgetMs ? ` · bütçe ${budgetMs / 60000} dk, süren ${Math.round((await elapsed()) / 1000)} sn` : ''
-    const settings = `${round} değerlendirme turu · effort ${meeting.effort}${budget}${converged ? ' · görüşler yakınsadı' : ''}`
-    const markdown = `# Konsey kararı\n\n**Konu:** ${topic}\n\n${final.trim()}\n\n---\nÜyeler: ${voices} · Başkan: ${chair.name}${rankLine}\n\n${settings}\n`
+    const rankLine = ranking.length ? `\n\nAggregate ranking: ${ranking.map(rk => `${name(rk.member)} ${rk.avg.toFixed(2)}`).join(' · ')}` : ''
+    const budget = budgetMs ? ` · budget ${budgetMs / 60000} min, took ${Math.round((await elapsed()) / 1000)} s` : ''
+    const settings = `review rounds: ${round} · effort ${meeting.effort}${budget}${converged ? ' · opinions converged' : ''}`
+    const markdown = `# Council decision\n\n**Topic:** ${topic}\n\n${final.trim()}\n\n---\nMembers: ${voices} · Chair: ${chair.name}${rankLine}\n\n${settings}\n`
     await $.fs.write(`${dir}/result.md`, markdown)
     await emit({ t: await now(), type: 'result', markdown, confidence })
-    $.ui.log(`Konsey kararı hazır (güven ${confidence ?? '?'}%): ${dir}/result.md`)
-    if (fromModel) void $.prompt.submit({ text: `Konsey bitti. Karar dosyası: ${dir}/result.md\n\n${markdown}\n\nKullanıcıya kararı, karşı görüşleri ve güveni kısaca aktar.` })
+    $.ui.log(`Council decision ready (confidence ${confidence ?? '?'}%): ${dir}/result.md`)
+    if (fromModel) void $.prompt.submit({ text: `The council is done. Decision file: ${dir}/result.md\n\n${markdown}\n\nBriefly tell the user the decision, the dissent and the confidence.` })
   } catch (err) {
     await emit({ t: await now(), type: 'error', reason: signal.aborted ? STOPPED : String(err instanceof Error ? err.message : err) })
     if (signal.aborted) {
       await update($, council, () => EMPTY) // the log keeps the record; the table is cleared
-      $.ui.log('Konsey durduruldu.')
-    } else $.ui.log(`Konsey dağıldı: ${String(err)}`)
+      $.ui.log('Council stopped.')
+    } else $.ui.log(`Council broke up: ${String(err)}`)
   }
 }
 
 /** Ends the meeting in flight: Claude calls abort, each runner sees the stop file and kills its model. */
 async function stopCouncil($: Api): Promise<string> {
-  if (!isRunning || !stopCtl) return 'Çalışan konsey yok.'
+  if (!isRunning || !stopCtl) return 'No council is running.'
   stopCtl.abort()
   if (stopFile) await $.fs.write(stopFile, 'stop')
-  return 'Konsey durduruluyor; üyeler kapatılıyor.'
+  return 'Stopping the council; shutting its members down.'
 }
 
 /** Seats the meeting from its settings and starts it; an unknown member is refused before anything runs. */
 async function convene($: Api, topic: string, options: CouncilOptions, fromModel: boolean): Promise<{ ok: boolean; text: string }> {
-  if (isRunning) return { ok: false, text: 'Konsey zaten toplantıda; bitince yenisini başlat ya da /council dur.' }
+  if (isRunning) return { ok: false, text: 'The council is already in session; start a new one when it ends, or use /council stop.' }
   const config = await loadMembers($)
   const catalog = await loadCatalog($)
   const picked = options.members ? pickMembers(options.members, config, catalog) : { members: config }
@@ -266,34 +266,34 @@ async function convene($: Api, topic: string, options: CouncilOptions, fromModel
     stopFile = null
   })
   const who = meeting.members.map(m => `${m.name} (${m.model}${m.effort ? `, ${m.effort}` : ''})`).join(', ')
-  const time = options.minutes ? `${options.minutes} dk bütçe` : 'bütçe yok (tek değerlendirme turu)'
-  return { ok: true, text: `Konsey toplandı: "${topic}". Üyeler: ${who} · effort ${meeting.effort} · ${time}. Masayı sağdaki panelden canlı izle.` }
+  const time = options.minutes ? `${options.minutes} min budget` : 'no budget (one review round)'
+  return { ok: true, text: `Council convened: "${topic}". Members: ${who} · effort ${meeting.effort} · ${time}. Watch the table live in the panel on the right.` }
 }
 
-const SETTINGS_DOC = `Ayarlar toplantı başınadır; dosya düzenleme ve yeniden başlatma gerekmez. minutes (${MINUTES_MIN}-${MINUTES_MAX}): verilmezse tek çapraz-değerlendirme turu; verilirse bütçe kaldıkça ek tur, bütçe bitince ya da görüşler yakınsayınca başkan sentezi. effort (${EFFORTS.join('|')}, varsayılan ${DEFAULT_EFFORT}): Codex'e modelinin desteklediği en yakın düzeyle gider. members: konfig id ya da TAM model adı, isteğe bağlı ":effort" ile üye başına; konfig dışı model o toplantıya geçici üye olur; "codex" = listedeki ilk Codex modeli; verilmezse konfig üyeleri.`
+const SETTINGS_DOC = `Settings are per meeting; no file edits or restart needed. minutes (${MINUTES_MIN}-${MINUTES_MAX}): without it, one cross-review round; with it, more rounds while the budget lasts, then the chair's synthesis when the budget runs out or the opinions converge. effort (${EFFORTS.join('|')}, default ${DEFAULT_EFFORT}): Codex gets the nearest level its model supports. members: config id or FULL model name, with an optional ":effort" per member; a model outside the config sits as a guest for that meeting; "codex" = the first Codex model listed; without it, the config members.`
 
 async function helpText($: Api): Promise<string> {
   const list = modelList(await loadMembers($), await loadCatalog($))
-  return `Kullanım: /council [--dk N] [--effort ${EFFORTS.join('|')}] [--uyeler a,b:xhigh] <konu> · /council dur: toplantıyı durdurur\n${SETTINGS_DOC}\nMevcut: ${list}`
+  return `Usage: /council [--minutes N] [--effort ${EFFORTS.join('|')}] [--members a,b:xhigh] <topic> · /council stop: stops the meeting\n${SETTINGS_DOC}\nAvailable: ${list}`
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    await $.command.register({ name: 'council', description: 'LLM konseyi: /council <konu> · dur · --yardim' })
+    await $.command.register({ name: 'council', description: 'LLM council: /council <topic> · stop · --help' })
     const list = await loadMembers($)
       .then(async config => modelList(config, await loadCatalog($)))
-      .catch(err => `(üye listesi okunamadı: ${String(err)})`)
+      .catch(err => `(could not read the member list: ${String(err)})`)
     await $.tool.register({
       name: TOOL,
-      description: `Bir konuyu LLM konseyine danış: bağımsız görüş, anonim çapraz değerlendirme turu/turları, başkan sentezi. Hemen döner; kullanıcı masayı sağdaki panelde canlı izler, karar bitince sana ayrı bir mesajla gelir. Yalnız kullanıcı konsey/council isterse çağır. ${SETTINGS_DOC} Mevcut modeller: ${list}`,
+      description: `Put a topic to the LLM council: independent opinions, anonymous cross-review round(s), chair synthesis. Returns at once; the user watches the table live in the panel on the right, and the decision reaches you in a separate message when it is done. Call it only when the user asks for a council. ${SETTINGS_DOC} Available models: ${list}`,
       inputSchema: {
         type: 'object',
         properties: {
-          topic: { type: 'string', description: 'Tartışılacak soru ya da karar, bağlamıyla birlikte' },
-          minutes: { type: 'number', minimum: MINUTES_MIN, maximum: MINUTES_MAX, description: 'Süre bütçesi (dakika). Verilmezse tek değerlendirme turu.' },
-          effort: { type: 'string', enum: [...EFFORTS], description: `Üyelerin düşünme düzeyi; varsayılan ${DEFAULT_EFFORT}` },
-          members: { type: 'array', items: { type: 'string' }, description: 'Üyeler: konfig id ya da tam model adı, isteğe bağlı ":effort" (ör. "gpt-6-astra", "opus:xhigh"). Verilmezse konfig üyeleri.' },
+          topic: { type: 'string', description: 'The question or decision to debate, with its context' },
+          minutes: { type: 'number', minimum: MINUTES_MIN, maximum: MINUTES_MAX, description: 'Time budget in minutes. Without it, one review round.' },
+          effort: { type: 'string', enum: [...EFFORTS], description: `How hard the members think; default ${DEFAULT_EFFORT}` },
+          members: { type: 'array', items: { type: 'string' }, description: 'Members: config id or full model name, optional ":effort" (e.g. "gpt-6-astra", "opus:xhigh"). Without it, the config members.' },
         },
         required: ['topic'],
       },
@@ -302,32 +302,32 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'council' }, async ($, e) => {
-    if (e.args.trim().toLowerCase() === 'dur') return { text: await stopCouncil($) }
+    if (e.args.trim().toLowerCase() === 'stop') return { text: await stopCouncil($) }
     const parsed = parseCouncilArgs(e.args)
     if ('help' in parsed) return { text: await helpText($) }
     if ('error' in parsed) return { text: `${parsed.error}\n${await helpText($)}` }
     if (parsed.topic) return { text: (await convene($, parsed.topic, parsed.options, false)).text }
-    if (e.args.trim()) return { text: `Konu yok.\n${await helpText($)}` }
+    if (e.args.trim()) return { text: `No topic.\n${await helpText($)}` }
     if (await read($, paneOpen)) {
       await $.ui.close({ id: PANE })
       await update($, paneOpen, () => false)
-      return { text: 'Konsey masası kapandı.' }
+      return { text: 'Council table closed.' }
     }
     await update($, paneOpen, () => true)
     await $.ui.open({ id: PANE, title: TITLE })
-    return { text: 'Konsey masası açıldı. Yeni toplantı: /council <konu>; ayarlar: /council --yardim' }
+    return { text: 'Council table opened. New meeting: /council <topic>; settings: /council --help' }
   })
 
   on('tool.call', { tool: 'mcp__llm-council__convene' }, async ($, e) => {
     // MCP tool arguments sit beside `tool` on the event
     const args = e as unknown as { topic?: unknown; minutes?: unknown; effort?: unknown; members?: unknown }
     const topic = String(args.topic ?? '').trim()
-    if (!topic) return { deny: 'topic boş' }
+    if (!topic) return { deny: 'topic is empty' }
     const options = validateOptions(args)
     if ('error' in options) return { deny: options.error }
     const r = await convene($, topic, options, true)
     return r.ok ? { result: r.text } : { deny: r.text }
-  }).catch(() => ({ deny: 'Konsey başlatılamadı; /council <konu> ile dene.' }))
+  }).catch(() => ({ deny: 'Could not start the council; try /council <topic>.' }))
 
   on('ui.close', async ($, e, next) => {
     const result = await next(e)
@@ -347,32 +347,32 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" paddingX={1} gap={1}>
         <Box justifyContent="space-between">
-          <Text bold color="claude">{st.topic ? `Konu: ${st.topic}` : 'LLM konseyi'}</Text>
+          <Text bold color="claude">{st.topic ? `Topic: ${st.topic}` : 'LLM council'}</Text>
           <Box gap={1}>
             <Text dimColor>{STAGE_LABEL[st.stage]}</Text>
-            {LIVE_STAGES.has(st.stage) ? <Button key="council-stop" label="Durdur" onPress={() => void stopCouncil($)} /> : null}
+            {LIVE_STAGES.has(st.stage) ? <Button key="council-stop" label="Stop" onPress={() => void stopCouncil($)} /> : null}
           </Box>
         </Box>
         {clock ? <Text dimColor>{clock}</Text> : null}
         {isGraphic && 'Svg' in el ? (
-          <el.Svg source={sceneSvg(st)} alt={`Yuvarlak masa: ${st.seats.map(s => `${s.name} ${s.status}`).join(', ') || 'boş'}`} width={W} height={H} isInteractive />
+          <el.Svg source={sceneSvg(st)} alt={`Round table: ${st.seats.map(s => `${s.name} ${s.status}`).join(', ') || 'empty'}`} width={W} height={H} isInteractive />
         ) : (
-          <Text>{st.seats.map(s => `${s.id === st.speaker ? '▶' : '·'} ${s.name} [${s.status}]`).join('  ') || 'Masa boş: /council <konu>'}</Text>
+          <Text>{st.seats.map(s => `${s.id === st.speaker ? '▶' : '·'} ${s.name} [${s.status}]`).join('  ') || 'Table empty: /council <topic>'}</Text>
         )}
-        {st.error ? <Text color="error">{`Konsey dağıldı: ${st.error}`}</Text> : null}
+        {st.error ? <Text color="error">{`Council broke up: ${st.error}`}</Text> : null}
         {st.result ? (
           <Box flexDirection="column" borderStyle="round" paddingX={1}>
-            <Text bold color="success">{`Ortak karar · güven ${st.confidence ?? '?'}%`}</Text>
+            <Text bold color="success">{`Joint decision · confidence ${st.confidence ?? '?'}%`}</Text>
             {Md ? <Md text={st.result} /> : <Text>{st.result}</Text>}
           </Box>
         ) : null}
-        {st.lines.length ? <Text bold>Konuşma dökümü</Text> : null}
+        {st.lines.length ? <Text bold>Transcript</Text> : null}
         {[...st.lines].reverse().map((l, i) => {
           const s = seatOf(l.member)
           const color = s ? COLOR[s.provider] : undefined
           return (
             <Box key={`l${st.lines.length - i}`} flexDirection="column">
-              <Text bold color={color}>{`${s?.name ?? l.member} · ${STAGE_LABEL[l.stage]}${l.round ? ` · tur ${l.round}` : ''}`}</Text>
+              <Text bold color={color}>{`${s?.name ?? l.member} · ${STAGE_LABEL[l.stage]}${l.round ? ` · round ${l.round}` : ''}`}</Text>
               {Md ? <Md text={l.text} /> : <Text wrap="wrap">{l.text}</Text>}
             </Box>
           )

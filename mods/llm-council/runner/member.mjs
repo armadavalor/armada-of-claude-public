@@ -16,7 +16,7 @@ const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const CODEX_JS = join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
 const STOP_POLL_MS = 1000
 // read-only still lets Codex read the whole disk; the empty cwd and this line keep it to the prompt
-const NO_FILES = 'Konsey üyesisin. Dosya okuma, dizin listeleme, komut ya da araç çalıştırma; yalnız aşağıdaki isteme metinle yanıt ver.'
+const NO_FILES = 'You are a council member. Do not read files, list directories, or run commands or tools; answer the prompt below with text only.'
 
 export const sealPrompt = prompt => `${NO_FILES}
 
@@ -87,18 +87,18 @@ async function ensureOllama() {
 }
 
 async function detect() {
-  let codex = { available: false, model: null, reason: 'codex CLI yok' }
+  let codex = { available: false, model: null, reason: 'no codex CLI' }
   if (existsSync(CODEX_JS)) {
     try {
       const model = pickCodexModel(readCodexCache())
-      codex = model ? { available: true, model } : { available: false, model: null, reason: 'codex model listesi boş' }
+      codex = model ? { available: true, model } : { available: false, model: null, reason: 'codex model list is empty' }
     } catch {
-      codex = { available: false, model: null, reason: 'codex model listesi okunamadı' }
+      codex = { available: false, model: null, reason: 'could not read the codex model list' }
     }
   }
   const tags = await ensureOllama()
   const model = tags ? pickLocalModel(tags) : null
-  const local = model ? { available: true, model, runtime: 'ollama' } : { available: false, model: null, reason: 'yerel model yok' }
+  const local = model ? { available: true, model, runtime: 'ollama' } : { available: false, model: null, reason: 'no local model' }
   return { codex, local }
 }
 
@@ -111,19 +111,19 @@ function killTree(child) {
   } catch { /* already gone */ }
 }
 
-/** /council dur writes the stop file; the runner then kills its model and exits non-zero. */
+/** /council stop writes the stop file; the runner then kills its model and exits non-zero. */
 function watchStop(file) {
   if (!file) return
   setInterval(() => {
     if (!existsSync(file)) return
     killTree(codexChild)
-    process.stderr.write('durduruldu')
+    process.stderr.write('stopped')
     process.exit(1)
   }, STOP_POLL_MS).unref()
 }
 
 function askCodex(model, prompt, effort = 'high') {
-  if (!CODEX_EFFORTS.includes(effort)) throw new Error(`geçersiz effort: ${effort}`)
+  if (!CODEX_EFFORTS.includes(effort)) throw new Error(`invalid effort: ${effort}`)
   const dir = mkdtempSync(join(tmpdir(), 'council-codex-'))
   const out = join(dir, 'reply.md')
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
@@ -135,7 +135,7 @@ function askCodex(model, prompt, effort = 'high') {
     child.on('error', reject)
     child.on('close', code => {
       try {
-        if (code !== 0 || !existsSync(out)) return reject(new Error(`codex çıkış ${code}: ${err.slice(-300)}`))
+        if (code !== 0 || !existsSync(out)) return reject(new Error(`codex exit code ${code}: ${err.slice(-300)}`))
         resolve(readFileSync(out, 'utf8'))
       } finally {
         rmSync(dir, { recursive: true, force: true })
@@ -146,7 +146,7 @@ function askCodex(model, prompt, effort = 'high') {
 }
 
 async function askOllama(model, prompt) {
-  if (!(await ensureOllama())) throw new Error('ollama çalışmıyor')
+  if (!(await ensureOllama())) throw new Error('ollama is not running')
   const r = await fetch(`${OLLAMA}/api/generate`, { method: 'POST', body: JSON.stringify({ model, prompt, stream: false, think: false }) })
   if (!r.ok) throw new Error(`ollama ${r.status}: ${(await r.text()).slice(0, 200)}`)
   return (await r.json()).response
@@ -156,12 +156,12 @@ async function main() {
   const [cmd, kind, model, effort] = process.argv.slice(2)
   if (cmd === 'detect') return process.stdout.write(JSON.stringify(await detect()))
   if (cmd === 'models') return process.stdout.write(JSON.stringify({ codex: existsSync(CODEX_JS) ? listCodexModels(readCodexCache()) : [] }))
-  if (cmd !== 'ask' || !model) throw new Error('kullanım: member.mjs detect | models | ask <codex|ollama> <model> [effort]')
+  if (cmd !== 'ask' || !model) throw new Error('usage: member.mjs detect | models | ask <codex|ollama> <model> [effort]')
   watchStop(process.env.COUNCIL_STOP)
   const prompt = await readStdin()
   const reply = kind === 'codex' ? await askCodex(model, prompt, effort) : kind === 'ollama' ? await askOllama(model, prompt) : null
-  if (reply == null) throw new Error(`bilinmeyen üye türü: ${kind}`)
-  if (!reply.trim()) throw new Error('boş yanıt')
+  if (reply == null) throw new Error(`unknown member type: ${kind}`)
+  if (!reply.trim()) throw new Error('empty reply')
   process.stdout.write(reply)
 }
 

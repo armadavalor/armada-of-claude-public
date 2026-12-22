@@ -1,5 +1,5 @@
 {
-  "_comment": "Claude Max $100/$200. Ana oturum opus (medium); kod disi is worker-sonnet/haiku. null = canli ayardan sil: autoCompactWindow yok = modele gore auto (1M modelde 400k), effortLevel ust anahtari 5.5+ modellerde yok sayilir (varsayilan zaten medium, kayit modelSettings), BASH_MAX_OUTPUT_LENGTH varsayilani 30000.",
+  "_comment": "Claude Max $100/$200. Main session opus (medium); non-code work goes to worker-sonnet/haiku. null = remove from the live settings: no autoCompactWindow = auto per model (400k on a 1M model), the top-level effortLevel key is ignored on 5.5+ models (the default is medium already, stored in modelSettings), BASH_MAX_OUTPUT_LENGTH defaults to 30000.",
   "model": "opus",
   "effortLevel": null,
   "autoCompactWindow": null,

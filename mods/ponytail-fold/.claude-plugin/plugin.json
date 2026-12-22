@@ -4,7 +4,7 @@
   "engines": {
     "claude-code": ">=2.1.323"
   },
-  "description": "ponytail bandını ▲/▼ okuyla aç-kapa yapar; her oturum kapalı başlar",
+  "description": "folds and unfolds the ponytail band with a ▲/▼ arrow; every session starts folded",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Armada of Claude"

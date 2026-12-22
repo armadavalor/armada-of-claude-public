@@ -14,9 +14,9 @@ const mark = (key: string, text: string) => ({ type: 'Box', key, props: {}, chil
 const row = (plugin: string, ...children: RenderNode[]) => ({ plugin, tree: { type: 'Box', key: `${plugin}-row`, props: {}, children } as RenderElement })
 const PONY = row('ponytail', mark('board', 'Board'))
 const FOLD = row('ponytail-fold', mark('fold', '▲ ponytail'))
-const CACHE = row('cache-tax', mark('keep-warm', 'kapalı'))
+const CACHE = row('cache-tax', mark('keep-warm', 'off'))
 const HUB = row('armada', mark('hub-toggle', '⌂ hub'))
-const OTHER = row('kovan', mark('kovan', 'kovan'))
+const OTHER = row('hive', mark('hive', 'hive'))
 
 // 2.1.32x: AbovePrompt is asked once per plugin, so ponytail's band never reaches our next(e); the engine
 // stacks the per-plugin rows in AbovePromptList, where the fold hides ponytail's row.
@@ -42,7 +42,7 @@ const names = (rs: readonly { plugin: string }[]) => rs.map(r => r.plugin)
 test('arrange: arrow, keep-warm and hub share one row; ponytail below it only while open', () => {
   const open = arrange([PONY, HUB, FOLD, OTHER, CACHE], true)
   expect([names(open.above), names(open.left), names(open.right), names(open.below)])
-    .toEqual([['kovan'], ['ponytail-fold', 'cache-tax'], ['armada'], ['ponytail']])
+    .toEqual([['hive'], ['ponytail-fold', 'cache-tax'], ['armada'], ['ponytail']])
   expect(names(arrange([PONY, FOLD, CACHE, HUB], false).below)).toEqual([])
   // Without ponytail the arrow goes; the rest still share the row.
   const bare = arrange([FOLD, CACHE, HUB], true)
@@ -61,7 +61,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(['fold', 'keep-warm', 'hub-toggle'].every(k => holds(bar as RenderNode, k))).toBe(true)
     expect((bar as { props: { flexDirection?: string } }).props.flexDirection).toBe('row')
     expect(holds(tree, 'board')).toBe(false)
-    expect(holds(tree, 'kovan')).toBe(true)
+    expect(holds(tree, 'hive')).toBe(true)
   })
 }
 

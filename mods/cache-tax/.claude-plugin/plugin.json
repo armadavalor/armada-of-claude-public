@@ -4,7 +4,7 @@
   "engines": {
     "claude-code": ">=2.1.323"
   },
-  "description": "Armada of Claude: prompt cache soğuduysa göndermeden önce uyarır",
+  "description": "Armada of Claude: warns before you send when the prompt cache has gone cold",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Armada of Claude"

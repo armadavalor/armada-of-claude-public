@@ -1,5 +1,5 @@
 {
-  "version": "1.33",
+  "version": "1.34",
   "files": [
     {
       "src": "CLAUDE.global.md",
@@ -15,12 +15,12 @@
       "dst": "statusline-pace.ps1"
     },
     {
-      "src": "hafiza/hafiza.ps1",
-      "dst": "hafiza/hafiza.ps1"
+      "src": "project-memory/project-memory.ps1",
+      "dst": "project-memory/project-memory.ps1"
     },
     {
       "src": "templates/project-CLAUDE.md",
-      "dst": "hafiza/project-CLAUDE.md"
+      "dst": "project-memory/project-CLAUDE.md"
     },
     {
       "src": "agent-board/board.mjs",
@@ -38,7 +38,7 @@
     },
     {
       "src": "templates/project",
-      "dst": "hafiza/project"
+      "dst": "project-memory/project"
     }
   ],
   "mods": {
@@ -47,13 +47,13 @@
       "cache-tax",
       "reflect",
       "savvy",
-      "donanim",
+      "hardware",
       "ponytail-fold",
       "llm-council"
     ],
     "optional": [
-      "kovan",
-      "armada-tema"
+      "hive",
+      "armada-theme"
     ],
     "local": [],
     "off": [
@@ -64,7 +64,7 @@
     {
       "name": "graphify",
       "kind": "skill",
-      "source": "github safishamsi/graphify (Windows surumu, graphify-windows)"
+      "source": "github safishamsi/graphify (Windows build, graphify-windows)"
     },
     {
       "name": "impeccable",

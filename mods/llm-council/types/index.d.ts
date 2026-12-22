@@ -17,7 +17,7 @@ export type MemberConfig = {
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
-/** Per-meeting settings, from the convene tool or `/council --dk … --effort … --uyeler …`. */
+/** Per-meeting settings, from the convene tool or `/council --minutes … --effort … --members …`. */
 export type CouncilOptions = { minutes?: number; effort?: Effort; members?: string[] }
 
 /** The models a meeting may seat beyond the config: Codex from ~/.codex/models_cache.json, Claude by name. */

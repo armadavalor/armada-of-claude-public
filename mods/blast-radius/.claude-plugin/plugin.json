@@ -4,7 +4,7 @@
   "engines": {
     "claude-code": ">=2.1.323"
   },
-  "description": "Armada of Claude: yıkıcı Bash/PowerShell komut kapısı; kaybı gösterir, /silme-onay ile tek seferlik onay",
+  "description": "Armada of Claude: gate for destructive Bash/PowerShell commands; shows what would be lost, one-time approval with /approve-delete",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Armada of Claude"

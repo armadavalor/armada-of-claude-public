@@ -4,7 +4,7 @@
   "engines": {
     "claude-code": ">=2.1.323"
   },
-  "description": "LLM konseyi: /council <konu> ile Fable, Opus, Codex ve yerel model bu oturumda tartışır; yuvarlak masa paneli canlı izlenir",
+  "description": "LLM council: with /council <topic>, Fable, Opus, Codex and a local model debate in this session; watch the round table live in a panel",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Armada of Claude"

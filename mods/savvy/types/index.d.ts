@@ -4,7 +4,7 @@ export type SavvyAgent = {
   type: string
   model: string
   startedAt: number
-  status: 'çalışıyor' | 'bitti' | 'hata'
+  status: 'running' | 'done' | 'failed'
   tokens: number
 }
 

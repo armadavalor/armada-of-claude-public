@@ -1,7 +1,7 @@
 // Today's token use per session: Claude Code transcripts and Codex rollouts.
 // Run by the armada mod on refresh; prints one JSON object (see parseDailyUsage in hooks/lib.ts).
 // Usage: node daily-usage.mjs [YYYY-MM-DD]   (default: today, local time)
-//        node daily-usage.mjs --range FROM TO   (inclusive; used by the denetim report)
+//        node daily-usage.mjs --range FROM TO   (inclusive; used by the audit report)
 //        node daily-usage.mjs --days N          (token total per day, last N days; the hub sparkline)
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -195,7 +195,7 @@ function codexProvider(root, day) {
   const sessions = codexRollouts(root, day)
     .map(r => codexSession(readFileSync(r.path, 'utf8'), day, r.id))
     .filter(s => s && s.total > 0)
-  return { provider: 'Codex', sessions, missing: list(root).length ? null : 'oturum klasörü yok' }
+  return { provider: 'Codex', sessions, missing: list(root).length ? null : 'no session folder' }
 }
 
 export function collect(day, { claudeRoot, codexRoot }) {
@@ -204,7 +204,7 @@ export function collect(day, { claudeRoot, codexRoot }) {
     providers: [
       claudeProvider(claudeRoot, day),
       codexProvider(codexRoot, day),
-      { provider: 'Antigravity', sessions: [], missing: 'yerel kullanım kaydı yok' },
+      { provider: 'Antigravity', sessions: [], missing: 'no local usage record' },
     ],
   }
 }

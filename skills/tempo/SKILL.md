@@ -1,37 +1,37 @@
 ---
 name: tempo
-description: Haftalık limit tempo kararı (statusline `7d:x% tempo:y%`, `5h:`), yeni çocuk oturum/subagent/loop/goal açmadan önce; bağlam şişmesi, autocompact thrash, compact, kesilen çocuk oturum, bağlayıcı/plugin açma kapama konularında oku.
+description: Read for the weekly-limit tempo decision (statusline `7d:x% tempo:y%`, `5h:`) before opening a child session/subagent/loop/goal; and for context bloat, autocompact thrash, compact, an interrupted child session, and turning connectors/plugins on or off.
 ---
 
-# Tempo ve bağlam
+# Tempo and context
 
-Hedef: haftalık limite tam 7. günde, tercihen boşluk kalarak varmak. Çocuk oturum, subagent, worktree, `/loop`, `/goal` ve cloud routine her tetikte tam tur yakar; indirim yok.
+Goal: reach the weekly limit exactly on day 7, preferably with room to spare. Child sessions, subagents, worktrees, `/loop`, `/goal` and cloud routines burn a full turn on every trigger; there is no discount.
 
-## Frenler (statusline `7d:x% tempo:y%`)
-- **used ≤ tempo:** normal düzen.
-- **tempo < used ≤ tempo+10:** paralel işi azalt, kod dışı işi sonnet/haiku'ya ver. Kod işinin modeli ve effort'u düşmez: düşük kalite yeniden iş çıkarır, kota geri gelmez.
-- **used > tempo+10 (FREN):** kendiliğinden yeni çocuk oturum, `/loop`, `/goal`, paralel worktree açma; başlamış işi bitir. Büyük yeni işten önce kota durumunu ve reset zamanını tek satırla söyle; kullanıcı isterse yap.
-- `5h:` %80 üstündeyse büyük iş başlatma; reset bekle.
-Codex/agy frende de yalnız kullanıcı isterse devreye girer (bkz. `model-secimi`).
-- **Tempo düğmesi:** hub satırındaki `tempo açık/kapalı` düğmesi ya da `/tempo` bayrak dosyası `~/.claude/armada/tempo-kapali`'yı oluşturur/siler. Kapalıyken statusline `7d:x% reset:.. tempo:kapalı` yazar; FREN uyarısı, armada önerisi, kovan freni ve cache-tax FREN'i susar. 5h %80 kuralı kalır.
-- `/tasks` zamanlanmış görevleri ve loop uyanışlarını gösterir, durdurur (2.1.329+): FREN'e girince açık loop kalmasın.
-- Aynı anda çalışan subagent tavanı artık 64 (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`); yelpaze açarken sayıyı işe göre sen seç.
+## Brakes (statusline `7d:x% tempo:y%`)
+- **used ≤ tempo:** normal operation.
+- **tempo < used ≤ tempo+10:** reduce parallel work, give non-code work to sonnet/haiku. The model and effort of code work do not drop: low quality produces rework, and the quota does not come back.
+- **used > tempo+10 (BRAKE):** do not open new child sessions, `/loop`, `/goal` or parallel worktrees on your own; finish work already started. Before big new work, state the quota status and the reset time in one line; do it if the user wants.
+- If `5h:` is above 80%, do not start big work; wait for the reset.
+Codex/agy also come into play under a brake only if the user asks (see `model-routing`).
+- **Tempo switch:** the `tempo on/off` button on the hub row or `/brake` creates/deletes the flag file `~/.claude/armada/tempo-off`. While it is off, the statusline shows `7d:x% reset:.. tempo:off`; the BRAKE warning, the armada suggestion, the hive brake and the cache-tax BRAKE go quiet. The 5h 80% rule stays.
+- `/tasks` shows and stops scheduled tasks and loop wakeups (2.1.329+): when entering BRAKE, no open loop should remain.
+- The ceiling for subagents running at the same time is now 64 (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`); when opening a fan-out, choose the number by the work.
 
-## Bağlam tabanı ve compact
-- İlk tur tabanı 100-110k, compact sonrası taban 105-136k (2026-12-02 taraması; worker/subagent da 100k civarı, eski 55-80k bilgisi geçersiz). `opus`/`sonnet` doğal 1M pencereli; `autoCompactWindow` compact'ın tetiklendiği doluluk, model penceresini aşamaz. Kit: max100'de ayar yok = Anthropic'in modele göre ayarladığı `auto` (1M modelde 400k), pro20 250k. `/autocompact` kaydı modele özeldir ve genel ayarı ezer. Pencere dolmasın diye işi bölme; konu değişince `/clear` yine iyi.
-- Eşik formülü: `autoCompactWindow ≥ compact sonrası taban + 40k`. Altında kalırsa thrash.
-- Thrash belirtisi: her turda (ya da birkaç turda bir) compact, "Autocompact is thrashing", çocuk "susuyor". 2026-11-12..12-02: 200k'da 1.166 auto-compact. Görünce: armada denetim bandındaki compact sayısına bak, oturumu DEVIR'le kapat, yeni oturum aç; pencereyi elle düşürme.
-- Ajan tanımında `autoCompactWindow` pencereyi yalnız düşürür; aynı kural yüzünden worker'larda ayar yok.
-- Büyük iş öncesi `/context` bak; artık ucuz (sonraki turlarda tam grid modele gitmiyor).
-- Desktop'ta 200k üstünde boşta kalan oturum kendiliğinden özetlenir (idle compaction). Kalıcı orkestratörde ara vermeden DEVIR'i güncel tut.
-- Compact ana oturumda tetiklendiyse önce DEVIR'i güncelle, sonra devam. Çocukta tetiklendiyse çocuk kalanı brief'e yazar, iş yeni çocuğa devredilir. Manuel `/compact <korunacak>` ara vermeden önce yapılır, dönüşte değil.
-- Yanlış çıktıyı düzeltme mesajıyla uzatma: Esc Esc (rewind) + düzeltilmiş prompt. Küçük istekleri birleştir. Soru için `/btw`, hızlı komut için `!`.
+## Context floor and compact
+- The floor on the first turn is 100-110k, after a compact 105-136k (2026-12-02 scan; workers/subagents are also around 100k, the old 55-80k figure is invalid). `opus`/`sonnet` have a native 1M window; `autoCompactWindow` is the fill level at which compact triggers, it cannot exceed the model window. Kit: on max100 there is no setting = `auto`, which Anthropic tunes per model (400k on a 1M model), pro20 is 250k. The `/autocompact` setting is specific to a model and overrides the general one. Do not split work to keep the window from filling; `/clear` is still good when the topic changes.
+- Threshold formula: `autoCompactWindow ≥ floor after compact + 40k`. Below it, thrash.
+- Thrash symptom: compact every turn (or every few turns), "Autocompact is thrashing", the child "goes quiet". 2026-11-12..12-02: 1,166 auto-compacts at 200k. When you see it: look at the compact count in the armada audit band, close the session with HANDOFF, open a new session; do not lower the window by hand.
+- In an agent definition `autoCompactWindow` can only lower the window; because of the same rule workers have no setting.
+- Before big work look at `/context`; it is cheap now (the full grid does not go to the model on later turns).
+- On Desktop, a session idle above 200k is summarized automatically (idle compaction). In a persistent orchestrator, keep HANDOFF current before a break.
+- If compact triggered in the main session, update HANDOFF first, then continue. If it triggered in a child, the child writes the rest into a brief and the work is handed to a new child. A manual `/compact <what to keep>` is done before a break, not on return.
+- Do not stretch a wrong output with a correction message: Esc Esc (rewind) + a corrected prompt. Combine small requests. `/btw` for a question, `!` for a quick command.
 
-## Talep üzerine aç (tabanı şişirme)
-- `profiles/*.json` → `deniedMcpServers` (URL ile; ad değişse de tutar) içine yazılan bağlayıcı tüm oturumlarda kapanır; gerektiğinde `~/.claude/settings.json`'dan o satırı sil, iş bitince geri koy (denylist her kapsamdan birleşir, proje ayarı açamaz).
-- Varsayılan KAPALI tut (elle), ör. Claude Docs, Three.js bağlayıcıları; cloudflare/watch/frontend-design plugin'leri. Bağlayıcıyı yalnız gereken çocukta aç (`set_session_connector_enabled`) ve iş bitince kapat: açmak yeni oturumların varsayılanını da değiştirir. Plugin'i proje `.claude/settings.json` → `enabledPlugins` ile aç.
-- Büyük skill (cinematic-director, humanizer…) ve kare/görsel analizi çocuk oturumda değil subagent'ta yapılır; çıktı dosyaya yazılır, çocuk yalnız dosyayı okur. Çağrılan skill oturum boyunca her compact'ta yeniden eklenir.
-- Skill ve MCP biriktirme: yalnız gerekli olan yüklü kalır. MCP kod tabanı dışıyla etkileşim içindir; en iyi pratikler skill olur. MCP sunucuları artık skill de getirir: taban denetiminde onları da say.
+## Open on demand (do not inflate the floor)
+- A connector written into `profiles/*.json` → `deniedMcpServers` (by URL; it holds even if the name changes) is closed in all sessions; when needed delete that line from `~/.claude/settings.json`, put it back when the work is done (the denylist merges from every scope, a project setting cannot open it).
+- Keep these OFF by default (by hand), e.g. the Claude Docs and Three.js connectors; the cloudflare/watch/frontend-design plugins. Open a connector only in the child that needs it (`set_session_connector_enabled`) and close it when the work is done: opening it also changes the default of new sessions. Open a plugin with the project `.claude/settings.json` → `enabledPlugins`.
+- Big skills (cinematic-director, humanizer…) and frame/image analysis are done in a subagent, not in the child session; the output is written to a file and the child only reads the file. A skill that has been invoked is re-added at every compact for the rest of the session.
+- Do not accumulate skills and MCPs: keep only what is needed installed. An MCP is for interaction outside the codebase; best practices become skills. MCP servers now also bring skills: count those too in the floor audit.
 
-## Kesilen çocuk
-Orkestratör her uyanışta `list_sessions {"linked": true}` ile çocuklara bakar; hatada/durmuş olana `SendMessage` ile "kaldığın yerden devam" der. `DEVIR.md`'yi yalnız orkestratör yazar; çocuk her kilometre taşında kendi iş notunu (paylaşılan not klasörü) ve bitişte raporunu verir. Kesilirse yeni çocuk bu nottan devralır.
+## Interrupted child
+At every wakeup the orchestrator checks the children with `list_sessions {"linked": true}`; to one that errored/stopped it says "continue where you left off" with `SendMessage`. Only the orchestrator writes `HANDOFF.md`; a child gives its own work note (shared notes folder) at each milestone and its report at the end. If it is interrupted, a new child takes over from this note.

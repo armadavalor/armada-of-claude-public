@@ -1,11 +1,11 @@
 export type Kind =
   | 'rm' | 'rmdir' | 'remove-item' | 'git-clean' | 'git-reset' | 'git-restore' | 'git-stash' | 'git-branch-delete' | 'git-push-force'
   | 'find-delete'
-/** repo=true: etki alanı çalışma dizinindeki git deposu (hedef yol yok). */
+/** repo=true: affects the git repository in the working directory (no target path). */
 export type Finding = { kind: Kind; targets: string[]; repo: boolean }
 
 export const APPROVAL_TTL_MS = 5 * 60_000
-/** Hedefi çözülemeyen onay: yalnız hemen gelen tekrar deneme için. */
+/** Approval with an unresolved target: only for an immediate retry. */
 export const RETRY_TTL_MS = 60_000
 export const MAX_LISTED = 10
 export const WALK_CAP = 2000
@@ -13,21 +13,21 @@ const MAX_CMD_CHARS = 200
 const MAX_DEPTH = 3
 
 const KIND_LABEL: Record<Kind, string> = {
-  rm: 'rm özyinelemeli silme',
-  rmdir: 'rmdir/rd/del /s toplu silme',
+  rm: 'recursive rm',
+  rmdir: 'rmdir/rd/del /s bulk delete',
   'remove-item': 'Remove-Item -Recurse',
-  'git-clean': 'git clean (izlenmeyen dosyalar silinir)',
-  'git-reset': 'git reset --hard (kaydedilmemiş değişiklikler gider)',
-  'git-restore': 'git checkout/restore . (çalışma ağacı geri alınır)',
-  'git-stash': 'git stash drop/clear (saklanan değişiklikler gider)',
-  'git-branch-delete': 'git branch -D (birleşmemiş dal silinir)',
-  'git-push-force': 'git push --force (uzak geçmiş yeniden yazılır)',
+  'git-clean': 'git clean (deletes untracked files)',
+  'git-reset': 'git reset --hard (uncommitted changes are lost)',
+  'git-restore': 'git checkout/restore . (working tree changes are reverted)',
+  'git-stash': 'git stash drop/clear (stashed changes are lost)',
+  'git-branch-delete': 'git branch -D (deletes an unmerged branch)',
+  'git-push-force': 'git push --force (rewrites remote history)',
   'find-delete': 'find -delete',
 }
 export const describeKinds = (fs: readonly Finding[]): string =>
   [...new Set(fs.map(f => KIND_LABEL[f.kind]))].join(', ')
 
-/* ---------- ayrıştırma ---------- */
+/* ---------- parsing ---------- */
 
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd', 'eval'])
 const PREFIXES = new Set(['sudo', 'env', 'time', 'nohup', 'command', 'exec', 'xargs', 'timeout', 'nice', 'call', 'start'])
@@ -61,7 +61,7 @@ export const tokenize = (seg: string): string[] => {
 
 const HEREDOC_OP = /(?<!<)<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][\w.-]*))/g
 
-/** Heredoc gövdelerini (terminatör satırına kadar) atar; operatör satırı kalır. */
+/** Drops heredoc bodies (up to the terminator line); the line with the operator stays. */
 export const stripHeredocs = (cmd: string): string => {
   const out: string[] = []
   const pending: { word: string; dash: boolean }[] = []
@@ -227,17 +227,17 @@ const analyzeScripts = (args: readonly string[], depth: number): Finding[] => {
 const classifyDepth = (cmd: string, depth: number): Finding[] =>
   splitSegments(cmd).flatMap(seg => analyzeTokens(tokenize(seg), depth))
 
-/** Yıkıcı komut bulguları; boş dizi = zararsız. Güvenli yanda: şüphede işaretle. */
+/** Destructive findings; an empty array means harmless. Errs on the safe side: flags when in doubt. */
 export const classify = (cmd: string): Finding[] => classifyDepth(cmd, 0)
 
-/* ---------- yol normalizasyonu ve temp kontrolü ---------- */
+/* ---------- path normalization and temp check ---------- */
 
 const isAbs = (raw: string): boolean => /^[a-zA-Z]:[\\/]/.test(raw) || /^[\\/]/.test(raw)
 export const isAbsolute = isAbs
-/** root + '/' + rel; root'un sonundaki / ve \ ayırıcıları atılır. */
+/** root + '/' + rel; trailing / and \ separators on root are dropped. */
 export const joinPath = (root: string, rel: string): string => `${root.replace(/[\\/]+$/, '')}/${rel}`
 
-/** Windows ters eğik çizgi, MSYS (/c/..), cygdrive, büyük/küçük harf, '.' ve '..' sadeleştirme. */
+/** Normalizes Windows backslashes, MSYS (/c/..) and cygdrive paths, letter case, '.' and '..'. */
 export const normalizePath = (raw: string): string => {
   let p = raw.trim().replace(/\\/g, '/')
   const msys = /^\/(?:cygdrive\/)?([a-zA-Z])(?=\/|$)(.*)$/.exec(p)
@@ -258,7 +258,7 @@ const hasUnresolved = (t: string): boolean => {
   return segs.slice(0, -1).some(s => /[*?[]/.test(s))
 }
 
-/** Hedefi mutlak, normalize yola çevirir; değişken/joker içeren çözülemezse null. */
+/** Turns a target into an absolute normalized path; null when a variable or wildcard keeps it from being resolved. */
 export const resolveTarget = (target: string, cwd: string): string | null => {
   if (!target || hasUnresolved(target)) return null
   return normalizePath(isAbs(target) ? target : `${cwd}/${target}`)
@@ -270,7 +270,7 @@ const shortMatch = (short: string, long: string): boolean => {
 }
 const segMatch = (a: string, b: string): boolean => a === b || shortMatch(a, b) || shortMatch(b, a)
 
-/** path, root'un kesin altında mı (8.3 kısa adlar yaklaşık eşleşir). */
+/** Whether path is strictly below root (8.3 short names match approximately). */
 export const isUnderRoot = (path: string, root: string): boolean => {
   const ps = normalizePath(path).split('/').filter(Boolean)
   const rs = normalizePath(root).split('/').filter(Boolean)
@@ -279,7 +279,7 @@ export const isUnderRoot = (path: string, root: string): boolean => {
   return rs.every((seg, i) => segMatch(ps[i] ?? '', seg))
 }
 
-/** Tüm bulguların hedefleri temp köklerinin altındaysa true. Git bulguları cwd'yi hedef sayar. */
+/** True when the targets of every finding are below the temp roots. For git findings the target is cwd. */
 export const allUnderTemp = (findings: readonly Finding[], cwd: string, roots: readonly string[]): boolean => {
   if (findings.length === 0 || roots.length === 0) return false
   return findings.every(f => {
@@ -292,18 +292,18 @@ export const allUnderTemp = (findings: readonly Finding[], cwd: string, roots: r
   })
 }
 
-/* ---------- tek seferlik onay ---------- */
+/* ---------- one-time approval ---------- */
 
 export type Approvals = Readonly<Record<string, number>>
 
-/** Onay anahtarı: komut metni değil, neyin silineceği (tür + çözülmüş hedefler). */
+/** Approval key: what gets deleted (kind + resolved targets), not the command text. */
 export const approvalKey = (findings: readonly Finding[], cwd: string): string =>
   findings
     .map(f => (f.repo ? `${f.kind}@${normalizePath(cwd)}` : `${f.kind}:${f.targets.map(t => resolveTarget(t, cwd) ?? `?${t}`).sort().join('|')}`))
     .sort()
     .join('\n')
 
-/** Anahtarda hedefi çözülemeyen (?$X) ya da hedefsiz (xargs rm -rf) bir bulgu var mı. */
+/** Whether the key holds a finding with an unresolved target (?$X) or no target (xargs rm -rf). */
 export const isUnresolvedKey = (key: string): boolean =>
   key.split('\n').some(line => {
     if (/^[\w-]+@/.test(line)) return false
@@ -314,17 +314,17 @@ export const isUnresolvedKey = (key: string): boolean =>
 const ttlOf = (key: string): number => (isUnresolvedKey(key) ? RETRY_TTL_MS : APPROVAL_TTL_MS)
 
 export const addApproval = (a: Approvals, cmd: string, now: number): Approvals => ({ ...pruneApprovals(a, now), [cmd]: now + ttlOf(cmd) })
-/** Başka bir yıkıcı komut gelince çözülemeyen onaylar düşer: yalnız hemen gelen tekrar denemeye geçerli. */
+/** Another destructive command drops unresolved approvals: they hold only for an immediate retry. */
 export const dropUnresolved = (a: Approvals): Approvals =>
   Object.fromEntries(Object.entries(a).filter(([k]) => !isUnresolvedKey(k)))
 export const pruneApprovals = (a: Approvals, now: number): Approvals =>
   Object.fromEntries(Object.entries(a).filter(([, exp]) => exp > now))
 export const hasApproval = (a: Approvals, cmd: string, now: number): boolean => (a[cmd] ?? 0) > now
-/** Tek sefer: kullanılan onayı düşürür. */
+/** One-time: drops the approval that was used. */
 export const consumeApproval = (a: Approvals, cmd: string): Approvals =>
   Object.fromEntries(Object.entries(a).filter(([k]) => k !== cmd))
 
-/* ---------- gerekçe metni ---------- */
+/* ---------- reason text ---------- */
 
 export type Loss = { target: string; count: number; capped: boolean; sample: string[] }
 export type GitLoss = { entries: string[]; total: number }
@@ -335,20 +335,20 @@ export const gitSummary = (porcelain: string): GitLoss => {
 }
 
 const lossLines = (l: Loss): string[] => {
-  const n = l.capped ? `${l.count}+ dosya (sayım sınırı ${WALK_CAP})` : `${l.count} dosya`
-  const extra = l.count > l.sample.length ? [`  … ve ${l.count - l.sample.length}${l.capped ? '+' : ''} tane daha`] : []
+  const n = l.capped ? `${l.count}+ files (count limit ${WALK_CAP})` : `${l.count} file${l.count === 1 ? '' : 's'}`
+  const extra = l.count > l.sample.length ? [`  … and ${l.count - l.sample.length}${l.capped ? '+' : ''} more`] : []
   return [`- ${l.target}: ${n}`, ...l.sample.map(s => `  ${s}`), ...extra]
 }
 
 export const formatReason = (cmd: string, findings: readonly Finding[], losses: readonly Loss[], git: GitLoss | null): string => {
   const head = cmd.length > MAX_CMD_CHARS ? `${cmd.slice(0, MAX_CMD_CHARS)}…` : cmd
-  const lines = [`Yıkıcı komut durduruldu: ${head}`, `Tür: ${describeKinds(findings)}`]
-  if (losses.length) lines.push('Kaybedilecekler:', ...losses.flatMap(lossLines))
+  const lines = [`Destructive command stopped: ${head}`, `Kind: ${describeKinds(findings)}`]
+  if (losses.length) lines.push('Would be lost:', ...losses.flatMap(lossLines))
   if (git) {
-    const more = git.total > git.entries.length ? [`  … ve ${git.total - git.entries.length} tane daha`] : []
-    lines.push(`git status: ${git.total} değişiklik`, ...git.entries.map(e => `  ${e}`), ...more)
+    const more = git.total > git.entries.length ? [`  … and ${git.total - git.entries.length} more`] : []
+    lines.push(`git status: ${git.total} change${git.total === 1 ? '' : 's'}`, ...git.entries.map(e => `  ${e}`), ...more)
   }
-  if (!losses.length && !git) lines.push('Etki alanı belirlenemedi (hedef çözülemedi); güvenli yanda durduruldu.')
-  lines.push('Onay: AbovePrompt bandında "Devam (tek sefer)" ya da /silme-onay.')
+  if (!losses.length && !git) lines.push('Could not tell what is affected (target not resolved); stopped to be on the safe side.')
+  lines.push('To approve: "Allow once" in the band above the prompt, or /approve-delete.')
   return lines.join('\n')
 }

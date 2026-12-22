@@ -1,2 +1,2 @@
-# graphify: türetilmiş bilgi grafiği (commit kancasıyla yeniden üretilir; mutlak yollar içerir)
+# graphify: derived knowledge graph (rebuilt by the commit hook; contains absolute paths)
 graphify-out/

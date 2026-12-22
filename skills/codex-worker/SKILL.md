@@ -1,66 +1,66 @@
 ---
 name: codex-worker
-description: Mekanik işleri, testleri, dokümanı ve bağımsız review'ı ChatGPT Pro'daki Codex CLI'ye devret. Claude kotasını korur. Her projede geçerli; proje sınırları repo kökündeki AGENTS.md'de.
+description: Hand mechanical work, tests, docs and independent review to the Codex CLI on ChatGPT Pro. Protects the Claude quota. Applies in every project; project limits are in AGENTS.md at the repo root.
 ---
 
 # codex-worker
 
-Codex = ucuz işçi, ayrı kota (ChatGPT Pro). Claude = orkestratör, reviewer. Codex repo kökündeki `AGENTS.md`'yi otomatik okur. AGENTS.md yoksa önce kit şablonundan oluştur (kit klonunda `templates/AGENTS.md`; klonun yolu `~/.claude/armada-kit.json` → `kitPath`) ve "Dokunma" listesini projeye göre doldur.
+Codex = cheap worker, separate quota (ChatGPT Pro). Claude = orchestrator, reviewer. Codex reads `AGENTS.md` at the repo root automatically. If there is no AGENTS.md, first create it from the kit template (`templates/AGENTS.md` in the kit clone; the clone's path is `kitPath` in `~/.claude/armada-kit.json`) and fill in the "Do not touch" list for the project.
 
-## Codex'e giden işler
-- Mekanik: sabit yeniden adlandırma, import düzeni, lint/typecheck hatası temizliği, dosya taşıma.
-- Test yazımı: spec açık, mevcut kalıp var.
-- i18n / string taşıma (anlam değiştirmeden).
-- Dokümantasyon, README, spec taslağı.
-- İkinci görüş: bir bug'a bağımsız teşhis; Claude'un çözümüne alternatif.
-- Bağımsız review: `codex exec review --uncommitted`.
+## Work that goes to Codex
+- Mechanical: fixed renaming, import ordering, cleaning lint/typecheck errors, moving files.
+- Writing tests: clear spec, an existing pattern.
+- i18n / string moves (without changing meaning).
+- Documentation, README, spec drafts.
+- Second opinion: independent diagnosis of a bug; an alternative to Claude's solution.
+- Independent review: `codex exec review --uncommitted`.
 
-## Claude'da kalan işler
-AGENTS.md "Dokunma" listesi + genel kural: çekirdek motor/state, auth, para/puan, şema ve migration, çok dosyalı mimari değişiklik, "neden bozuldu bilmiyorum" avı.
+## Work that stays with Claude
+The AGENTS.md "Do not touch" list + the general rule: core engine/state, auth, money/points, schema and migrations, multi-file architectural changes, hunting "I don't know why it broke".
 
-## Çağrı kalıbı
-Her görev kısa, tek konulu spec. Çıktı dosyaya, ana bağlama yalnız o dosyanın özeti. `$REPO` = repo kökü, `$TMP` = scratchpad.
+## Call pattern
+Each task is a short, single-topic spec. Output goes to a file, and only a summary of that file goes into the main context. `$REPO` = repo root, `$TMP` = scratchpad.
 
 ```bash
-# 1) Normal iş, çalışma ağacında (Claude aynı anda aynı dosyalara dokunmaz)
+# 1) Normal work, in the working tree (Claude does not touch the same files at the same time)
 codex exec -s workspace-write -C "$REPO" -o "$TMP/codex-out.md" \
-  "GÖREV: <tek cümle>. KAPSAM: <dosya/klasör>. KABUL: <test/komut>. AGENTS.md kurallarına uy."
+  "TASK: <one sentence>. SCOPE: <file/folder>. ACCEPTANCE: <test/command>. Follow the AGENTS.md rules."
 
-# 2) Riskli/deneysel iş, izole worktree (Claude paralel çalışırken)
+# 2) Risky/experimental work, isolated worktree (while Claude works in parallel)
 codex exec --worktree -s workspace-write -C "$REPO" -o "$TMP/codex-out.md" "<spec>"
 
-# 3) Bağımsız review
+# 3) Independent review
 codex exec review --uncommitted -C "$REPO" -o "$TMP/codex-review.md"
 
-# 4) İkinci görüş, dosyaya dokunmadan
+# 4) Second opinion, without touching files
 codex exec -s read-only -C "$REPO" -o "$TMP/codex-opinion.md" \
-  "Soru: <bug/karar>. Kod değiştirme, teşhis ve önerini yaz."
+  "Question: <bug/decision>. Do not change code, write your diagnosis and suggestion."
 ```
 
-Model kuralı: **varsayılan = Sol serisinin en son sürümü** (~/.codex/config.toml, `-m` gerekmez), **en güçlü = Astra serisinin en son sürümü** (`-m <astra>`). Güncel adı `~/.codex/models_cache.json`'dan oku; 2026-12-22'de `gpt-6.2-sol` ve `gpt-6.3-astra`. Effort `-c model_reasoning_effort="medium"`. Model "not in accessible catalog" diye reddedilirse CLI eskidir: `npm i -g @openai/codex@latest`. Zor teşhiste `"high"`. Uzun sürebilir: Bash `timeout` 600000, gerekirse `run_in_background`.
+Model rule: **default = the latest version of the Sol series** (~/.codex/config.toml, no `-m` needed), **strongest = the latest version of the Astra series** (`-m <astra>`). Read the current name from `~/.codex/models_cache.json`; on 2026-12-22 it is `gpt-6.2-sol` and `gpt-6.3-astra`. Effort `-c model_reasoning_effort="medium"`. If a model is rejected as "not in accessible catalog", the CLI is old: `npm i -g @openai/codex@latest`. Use `"high"` for hard diagnosis. It can take long: Bash `timeout` 600000, `run_in_background` if needed.
 
-## Claude'un dönüş kontrolü (her seferinde)
-1. `$TMP/codex-out.md` oku (kısa).
-2. `git diff --stat`; AGENTS.md "Dokunma" listesine giren dosya varsa diff'i geri al, işi kendin yap.
-3. Projenin typecheck/lint/test komutunu kendin çalıştır; Codex'in "geçti" beyanına güvenme.
-4. Proje yasaklarını grep'le (AGENTS.md "Zorunlu" bölümü).
-5. Kabul: kullanıcıya rapor. Ret: tek düzeltme turu, hâlâ kötüyse Claude'a al ve nedenini söyle.
+## Claude's return check (every time)
+1. Read `$TMP/codex-out.md` (short).
+2. `git diff --stat`; if a file from the AGENTS.md "Do not touch" list is in it, revert the diff and do the work yourself.
+3. Run the project's typecheck/lint/test command yourself; do not trust Codex's "passed" claim.
+4. Grep for the project's prohibitions (the AGENTS.md "Required" section).
+5. Accepted: report to the user. Rejected: one correction round, if it is still bad take it back to Claude and say why.
 
-## Sınırlar
-- Codex'e canlı sunucu, deploy, DB migration uygulama, git push verilmez.
-- Aynı dosyada Claude ve Codex aynı anda çalışmaz; paralel iş = `--worktree`.
-- Codex çıktısı ana bağlama ham yapıştırılmaz; özet.
+## Limits
+- Live servers, deploys, applying DB migrations and git push are not given to Codex.
+- Claude and Codex do not work on the same file at the same time; parallel work = `--worktree`.
+- Codex output is not pasted raw into the main context; summarize.
 
-## Büyük işte güç birliği
-Astra serisi planda açıksa (`<astra>` = en son sürüm, yukarıdaki kural) büyük/mimari işlerde orkestratör + Astra birlikte:
-1. Orkestratör spec'i yazar.
-2. Astra'ya read-only ikinci plan: `codex exec -s read-only -m <astra> -c model_reasoning_effort="high" -o "$TMP/astra-plan.md" "Spec: ... Kendi planını, riskleri ve farkları yaz. Kod değiştirme."`
-3. Orkestratör iki planı karşılaştırır, sentezi kullanıcıya sunar; uygulama model tablosuna göre (kod Opus, mekanik kısmı Codex).
-4. Bitişte bağımsız review: `codex exec review --uncommitted -m <astra>`.
-Astra pahalı; ayak işine değil, büyük işe.
+## Joining forces on big work
+If the Astra series is open in the plan (`<astra>` = the latest version, rule above), on big/architectural work the orchestrator and Astra work together:
+1. The orchestrator writes the spec.
+2. A read-only second plan from Astra: `codex exec -s read-only -m <astra> -c model_reasoning_effort="high" -o "$TMP/astra-plan.md" "Spec: ... Write your own plan, the risks and the differences. Do not change code."`
+3. The orchestrator compares the two plans and presents the synthesis to the user; implementation follows the model table (code Opus, the mechanical part Codex).
+4. At the end, independent review: `codex exec review --uncommitted -m <astra>`.
+Astra is expensive; use it for big work, not errands.
 
-## Tempo bağı
-Kullanıcı Codex'i devreye aldıysa ve statusline `7d` used > tempo ise mekanik işin payını Codex'e kaydır.
+## Link to tempo
+If the user has enabled Codex and the statusline `7d` used > tempo, shift the share of mechanical work to Codex.
 
-## Agent Board (kullanıcı takibi)
-Her devirde: `node ~/.claude/agent-board/board.mjs add "<başlık>" --agent codex --model <m> --project <p>` (id döner); bitince `set <id> --status review|done|failed --note "..."`. Görünüm: `~/.claude/agent-board/board.html`.
+## Agent Board (user tracking)
+On every handoff: `node ~/.claude/agent-board/board.mjs add "<title>" --agent codex --model <m> --project <p>` (returns an id); when done `set <id> --status review|done|failed --note "..."`. View: `~/.claude/agent-board/board.html`.

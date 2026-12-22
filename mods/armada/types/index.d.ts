@@ -1,11 +1,8 @@
-export type RuleId = 'fren' | 'autocompact' | 'clear-earlier'
-export type PrefKey = 'contextWarn'
-export type Apply =
-  | { readonly kind: 'fill'; readonly text: string }
-  | { readonly kind: 'pref'; readonly key: PrefKey; readonly value: boolean }
-export type Suggestion = { readonly id: RuleId; readonly text: string; readonly applyLabel: string; readonly apply: Apply }
+export type RuleId = 'brake'
+/** `fill` is what Apply puts in the prompt box. */
+export type Suggestion = { readonly id: RuleId; readonly text: string; readonly applyLabel: string; readonly fill: string }
 
-export type Note ={ text: string; at: number; kind: 'auto' | 'devir' }
+export type Note ={ text: string; at: number; kind: 'auto' | 'handoff' }
 
 export type ProjectRow = {
   id: string
@@ -47,27 +44,28 @@ export type UsageProvider = { provider: string; sessions: UsageSession[]; missin
 
 export type DailyUsage = { date: string; providers: UsageProvider[]; at: number }
 export type DaySpend = { date: string; total: number }
-export type UsageHistory = { days: DaySpend[]; at: number }
+export type UsageHistory = { days: DaySpend[] }
 
 /** Drift counts grouped by what fixes them. */
 export type KitParts = { readonly toLive: number; readonly toKit: number; readonly unregistered: number; readonly conflict: number; readonly broken: number }
 export type FirstStep = { readonly key: string; readonly text: string; readonly isDone: boolean }
 
 /** One installed skill; `isKit` false = it came with this environment, not the Armada kit. */
-export type SkillRow = { readonly name: string; readonly where: 'kullanıcı' | 'proje'; readonly isKit: boolean }
-export type KitStatus = { readonly version: string; readonly installed: string; readonly drift: number; readonly review: number; readonly parts: KitParts }
+export type SkillRow = { readonly name: string; readonly where: 'user' | 'project'; readonly isKit: boolean }
+/** The versions come from two small files and are always there; `drift` and `review` are null until install.ps1 -Check has answered. */
+export type KitStatus = { readonly version: string; readonly installed: string; readonly drift: number | null; readonly review: number | null; readonly parts: KitParts }
 
-export type Span = { kind: 'hafta' | 'ay'; key: string; from: string; to: string }
+export type Span = { kind: 'week' | 'month'; key: string; from: string; to: string }
 export type Share = { tokens: number; sessions: number; commits: number }
 export type LessonRow = { name: string; newLessons: number; repeats: number; promoted: number; rules: number; idle: string[] }
 export type Upkeep = {
-  uyari: number; bilgi: number; checked: number
+  warnings: number; info: number; checked: number
   drift: number | null; review: number | null
-  arsivTotal: number; arsivNew: number
+  archiveTotal: number; archiveNew: number
 }
-export type DenetimReport = {
+export type AuditReport = {
   span: Span; at: number; isFinal: boolean
-  arac: Share; urun: Share; diger: Share
+  tool: Share; product: Share; other: Share
   lessons: LessonRow[]; upkeep: Upkeep
 }
 
@@ -76,7 +74,9 @@ declare module 'claude-code' {
     'armada': {
       projects: ProjectRow[]
       quotas: QuotaRow[]
+      /** When the oldest value on show was read; 0 before the first read. */
       refreshedAt: number
+      isRefreshing: boolean
       openProjects: string[]
       hubOpen: boolean
       tempoOff: boolean
@@ -85,17 +85,18 @@ declare module 'claude-code' {
       usageHistory: UsageHistory | null
       openUsage: string[]
       suggestion: Suggestion | null
-      contextHigh: boolean
       setupSteps: FirstStep[] | null
       projectTotal: number
       projectAddOpen: boolean
       projectError: string
-      denetim: { week: DenetimReport; month: DenetimReport } | null
+      audit: { week: AuditReport; month: AuditReport } | null
+      /** K1/K2 line of the Audit section, computed when it opens (not while drawing). */
+      auditMetrics: string | null
       /** Hub section ids whose body is shown (persisted in the store). */
       openSections: string[]
       /** Installed user + project skills, classified against the kit; null until read. */
       skills: SkillRow[] | null
-      alerts: { fren: boolean; five: boolean }
+      alerts: { brake: boolean; five: boolean }
     }
   }
 }

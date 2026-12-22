@@ -116,7 +116,7 @@ function member(seat: Seat, at: { x: number; y: number }, i: number, isSpeaker: 
 }
 
 function nameTag(seat: Seat, at: { x: number; y: number }, isSpeaker: boolean): string {
-  const label = seat.status === 'absent' ? `${seat.name} · ${seat.note ?? 'yok'}` : seat.name
+  const label = seat.status === 'absent' ? `${seat.name} · ${seat.note ?? 'absent'}` : seat.name
   const w = Math.max(54, label.length * 6.6 + 16)
   const y = at.y + 16
   const fill = isSpeaker ? COLOR[seat.provider] : '#2B211C'
@@ -165,6 +165,6 @@ export function sceneSvg(st: CouncilState): string {
   const speakerIdx = st.seats.findIndex(s => s.id === st.speaker)
   const lastLine = [...st.lines].reverse().find(l => l.member === st.speaker)
   const talk = speakerIdx >= 0 && lastLine ? bubble(st.seats[speakerIdx]!, lastLine.text, pts[speakerIdx]!) : ''
-  const idle = st.seats.length === 0 ? `<text x="${CX}" y="${CY + 5}" text-anchor="middle" font-size="13" fill="#FFF3E8">/council &lt;konu&gt; ile masayı topla</text>` : ''
+  const idle = st.seats.length === 0 ? `<text x="${CX}" y="${CY + 5}" text-anchor="middle" font-size="13" fill="#FFF3E8">Seat the table with /council &lt;topic&gt;</text>` : ''
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Segoe UI, system-ui, sans-serif">${members}${table()}${talk}${tags}${idle}</svg>`
 }

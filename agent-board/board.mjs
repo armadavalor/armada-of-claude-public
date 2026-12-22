@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Agent task board: who works on what. State in board.json, view in board.html (auto-refresh).
 //   node board.mjs add "<title>" --agent <agent> --model <m> --project <p> [--note <n>]   -> prints id
-//     <agent>: claude|codex|agy (always shown) or studio role yapimci|tasarimci|gameplay|sistem|qa (shown when it has tasks)
+//     <agent>: claude|codex|agy (always shown) or studio role producer|designer|gameplay|systems|qa (shown when it has tasks)
 //   node board.mjs set <id> --status queued|running|review|done|failed [--note <n>]
 //   node board.mjs rm <id> | clear-done | list | render
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -12,7 +12,7 @@ const DIR = dirname(fileURLToPath(import.meta.url));
 const DATA = join(DIR, 'board.json');
 const VIEW = join(DIR, 'board.html');
 const CORE_AGENTS = ['claude', 'codex', 'agy'];
-const ROLE_AGENTS = ['yapimci', 'tasarimci', 'gameplay', 'sistem', 'qa'];
+const ROLE_AGENTS = ['producer', 'designer', 'gameplay', 'systems', 'qa'];
 const AGENTS = [...ROLE_AGENTS, ...CORE_AGENTS];
 const STATUSES = ['queued', 'running', 'review', 'done', 'failed'];
 const REFRESH_SECONDS = 5;
@@ -33,7 +33,7 @@ function parseFlags(args) {
 }
 
 function fmtTime(iso) {
-  return new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 
 function card(t) {
@@ -57,7 +57,7 @@ function render(db) {
     const active = mine.filter((t) => t.status === 'running').length;
     return `<section><h2>${a} <small>${active} running · ${mine.length} total</small></h2>${mine.map(card).join('') || '<p class="empty">idle</p>'}</section>`;
   }).join('');
-  const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="${REFRESH_SECONDS}">
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="${REFRESH_SECONDS}">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Board</title>
 <style>
 :root{--bg:#f6f6f4;--fg:#1c1c1a;--card:#fff;--line:#ddd;--mut:#777;--run:#b7791f;--rev:#2b6cb0;--done:#2f855a;--fail:#c53030}
@@ -70,7 +70,7 @@ h2{font-size:14px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}h
 .card.running{border-left-color:var(--run)}.card.review{border-left-color:var(--rev)}.card.done{border-left-color:var(--done);opacity:.7}.card.failed{border-left-color:var(--fail)}
 .top{display:flex;justify-content:space-between}.st{font-size:12px;color:var(--mut)}.title{margin:4px 0}
 .meta,.time{font-size:12px;color:var(--mut)}.note{font-size:12px;margin-top:4px}.empty{color:var(--mut)}
-</style></head><body><h1>Agent Board <small>güncellendi ${fmtTime(now())} · ${REFRESH_SECONDS}s'de bir yenilenir</small></h1><main>${cols}</main></body></html>`;
+</style></head><body><h1>Agent Board <small>updated ${fmtTime(now())} · refreshes every ${REFRESH_SECONDS}s</small></h1><main>${cols}</main></body></html>`;
   writeFileSync(VIEW, html);
 }
 

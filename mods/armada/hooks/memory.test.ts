@@ -2,20 +2,20 @@ import { expect, test } from 'claude-code/testing'
 
 import {
   AUTO_KEEP,
-  DEVIR_SYSTEM,
+  HANDOFF_SYSTEM,
   MEMORY_CAP,
   appendAutoBlock,
   buildMemoryContext,
   GITHUB_SLUG,
   expiringItems,
   isCommandText,
-  isEmptyDevir,
+  isEmptyHandoff,
   parseCanonical,
   parseDecisions,
-  parseDevirMeta,
+  parseHandoffMeta,
   parseIssues,
   redact,
-  renderDevirDoc,
+  renderHandoffDoc,
   stamp,
   stripAutoBlock,
   substantiveMessages,
@@ -26,41 +26,41 @@ import {
 const DAY = 86_400_000
 const NOW = new Date(2026, 9, 14, 12, 0).getTime()
 
-const KARARLAR = [
-  '# Kararlar',
-  '<!-- | K-999 | 2020-01-01 | AKTİF | yorumdaki satır sayılmaz | - | -->',
-  '| No | Tarih | Durum | Karar | Yerine | Kaynak |',
+const DECISIONS = [
+  '# Decisions',
+  '<!-- | D-999 | 2020-01-01 | ACTIVE | a row in a comment does not count | - | -->',
+  '| No | Date | Status | Decision | Replaces | Source |',
   '|---|---|---|---|---|---|',
-  '| K-001 | 2026-09-01 | AKTİF | Logo: mavi kuş | - | #12 |',
-  '| K-002 | 2026-09-02 | Aktif | Veritabanı: Postgres | - | |',
-  '| K-003 | 2026-09-03 | GEÇERSİZ | Redis cache | - | |',
-  '| K-004 | 2026-10-01 | AKTİF | Logo: turuncu harf | K-001 | #40 |',
+  '| D-001 | 2026-09-01 | ACTIVE | Logo: blue bird | - | #12 |',
+  '| D-002 | 2026-09-02 | Active | Database: Postgres | - | |',
+  '| D-003 | 2026-09-03 | SUPERSEDED | Redis cache | - | |',
+  '| D-004 | 2026-10-01 | ACTIVE | Logo: orange letter | D-001 | #40 |',
 ].join('\n')
 
-test('parseDecisions keeps AKTIF rows and drops superseded ones', () => {
-  const d = parseDecisions(KARARLAR)
-  expect(d.active.map(r => r.id)).toEqual(['K-002', 'K-004'])
+test('parseDecisions keeps ACTIVE rows and drops superseded ones', () => {
+  const d = parseDecisions(DECISIONS)
+  expect(d.active.map(r => r.id)).toEqual(['D-002', 'D-004'])
   expect(d.hasStatus).toBe(true)
   expect(d.total).toBe(4)
 })
 
 test('parseDecisions falls back to all rows when the table has no status column', () => {
-  const md = '| Tarih | Karar | Not |\n|---|---|---|\n| 2026-05-01 | Next.js | SSR için |\n| 2026-06-01 | Tailwind | - |\n'
+  const md = '| Date | Decision | Note |\n|---|---|---|\n| 2026-05-01 | Next.js | for SSR |\n| 2026-06-01 | Tailwind | - |\n'
   const d = parseDecisions(md)
   expect(d.hasStatus).toBe(false)
-  expect(d.active.map(r => r.text)).toEqual(['Next.js — SSR için', 'Tailwind'])
+  expect(d.active.map(r => r.text)).toEqual(['Next.js — for SSR', 'Tailwind'])
 })
 
-test('parseCanonical + expiringItems read KANONIK.md', () => {
+test('parseCanonical + expiringItems read CANONICAL.md', () => {
   const md = [
-    '| Varlık | Geçerli yol | Not |',
+    '| Asset | Valid path | Note |',
     '|---|---|---|',
     '| Logo | design/brand/logo.svg | v3 |',
-    '| Renk | - | henüz yok |',
+    '| Color | - | none yet |',
     '',
-    '## Süreli',
-    `- 2026-10-20 | alan adı yenileme | registrar`,
-    `- 2027-06-01 | SSL | otomatik`,
+    '## Expiring',
+    `- 2026-10-20 | domain name renewal | registrar`,
+    `- 2027-06-01 | SSL | automatic`,
   ].join('\n')
   expect(parseCanonical(md)).toEqual([{ asset: 'Logo', path: 'design/brand/logo.svg', note: 'v3' }])
   const soon = expiringItems(md, NOW)
@@ -68,73 +68,73 @@ test('parseCanonical + expiringItems read KANONIK.md', () => {
   expect(soon[0]?.daysLeft).toBe(6)
 })
 
-test('devir header round-trips through renderDevirDoc / parseDevirMeta', () => {
-  const doc = renderDevirDoc({
+test('handoff header round-trips through renderHandoffDoc / parseHandoffMeta', () => {
+  const doc = renderHandoffDoc({
     at: NOW,
     author: 'haiku',
-    summary: '## Yön\nOyun döngüsü\n## Şu an\n- envanter',
-    git: { head: 'abc1234', log: ['abc1234 feat: envanter'], dirty: 2, diffStat: '2 files changed' },
+    summary: '## Direction\nGame loop\n## Now\n- inventory',
+    git: { head: 'abc1234', log: ['abc1234 feat: inventory'], dirty: 2, diffStat: '2 files changed' },
   })
-  expect(parseDevirMeta(doc)).toEqual({ date: stamp(NOW), author: 'haiku', commit: 'abc1234' })
-  expect(doc.includes('2 değişik dosya')).toBe(true)
+  expect(parseHandoffMeta(doc)).toEqual({ date: stamp(NOW), author: 'haiku', commit: 'abc1234' })
+  expect(doc.includes('2 changed files')).toBe(true)
 })
 
 test('renderAutoBlock quotes only the last requests, redacted', () => {
-  const block = renderAutoBlock({ at: NOW, reason: 'son', prompts: ['a', 'b', 'c', 'token: abc123def'], head: 'h2', dirty: 1 })
-  expect(block.startsWith('<!-- oto:başla -->')).toBe(true)
+  const block = renderAutoBlock({ at: NOW, reason: 'end', prompts: ['a', 'b', 'c', 'token: abc123def'], head: 'h2', dirty: 1 })
+  expect(block.startsWith('<!-- auto:start -->')).toBe(true)
   expect(block.includes('"a"')).toBe(false)
   expect(block.includes('abc123def')).toBe(false)
-  expect(block.includes('h2 · 1 değişik dosya')).toBe(true)
+  expect(block.includes('h2 · 1 changed file')).toBe(true)
 })
 
-test('stripAutoBlock removes a block older kits wrote into DEVIR.md', () => {
-  const legacy = `# Devir notu
-## Yön
+test('stripAutoBlock removes a block older kits wrote into HANDOFF.md', () => {
+  const legacy = `# Handoff note
+## Direction
 X
 
-${renderAutoBlock({ at: NOW, reason: 'son', prompts: ['gizli istek'], head: 'h', dirty: 0 })}`
+${renderAutoBlock({ at: NOW, reason: 'end', prompts: ['hidden request'], head: 'h', dirty: 0 })}`
   const clean = stripAutoBlock(legacy)
-  expect(clean).toBe('# Devir notu\n## Yön\nX\n')
-  expect(clean.includes('oto:başla')).toBe(false)
+  expect(clean).toBe('# Handoff note\n## Direction\nX\n')
+  expect(clean.includes('auto:start')).toBe(false)
 })
 
-test('withAutoBlock shows the sidecar unless /devir is newer', () => {
-  const auto = renderAutoBlock({ at: NOW, reason: 'son', prompts: ['istek'], head: 'h', dirty: 0 })
-  const devirAt = (at: number) => `<!-- devir: ${stamp(at)} | yazan: haiku | commit: abc -->
-# Devir notu
-## Şu an
+test('withAutoBlock shows the sidecar unless /handoff is newer', () => {
+  const auto = renderAutoBlock({ at: NOW, reason: 'end', prompts: ['request'], head: 'h', dirty: 0 })
+  const handoffAt = (at: number) => `<!-- handoff: ${stamp(at)} | by: haiku | commit: abc -->
+# Handoff note
+## Now
 Y
 `
-  expect(withAutoBlock(devirAt(NOW - DAY), auto)?.includes('"istek"')).toBe(true)
-  expect(withAutoBlock(devirAt(NOW + 60_000), auto)?.includes('"istek"')).toBe(false)
-  expect(withAutoBlock('# Devir notu\n', null)).toBe('# Devir notu\n')
+  expect(withAutoBlock(handoffAt(NOW - DAY), auto)?.includes('"request"')).toBe(true)
+  expect(withAutoBlock(handoffAt(NOW + 60_000), auto)?.includes('"request"')).toBe(false)
+  expect(withAutoBlock('# Handoff note\n', null)).toBe('# Handoff note\n')
   expect(withAutoBlock(null, auto)).toBe(auto)
-  expect(withAutoBlock('# Devir notu\n', 'çöp')).toBe('# Devir notu\n')
+  expect(withAutoBlock('# Handoff note\n', 'junk')).toBe('# Handoff note\n')
 })
 
 test('redact hides key-like strings', () => {
-  expect(redact('token: abc123def')).toBe('‹gizli›')
-  expect(redact('anahtar sk-ant-abcdefghijk burada').includes('sk-ant')).toBe(false)
-  expect(redact('normal cümle, dosya src/a.ts')).toBe('normal cümle, dosya src/a.ts')
+  expect(redact('token: abc123def')).toBe('‹redacted›')
+  expect(redact('key sk-ant-abcdefghijk is here').includes('sk-ant')).toBe(false)
+  expect(redact('plain sentence, file src/a.ts')).toBe('plain sentence, file src/a.ts')
 })
 
-test('buildMemoryContext: fresh devir, active decisions only, empty sections dropped', () => {
-  const devir = `<!-- devir: ${stamp(NOW - DAY)} | yazan: haiku | commit: abc -->\n# Devir notu\n## Yön\nKazı oyunu\n## Yarım kalan\n—\n## Sıradaki adım\n- envanter UI`
-  const text = buildMemoryContext({ now: NOW, devir, commitsSinceDevir: 2, kararlar: KARARLAR, kanonik: null, issues: [{ number: 7, title: 'Kaydetme bozuk' }] }) ?? ''
-  expect(text.includes('Kazı oyunu')).toBe(true)
-  expect(text.includes('Yarım kalan')).toBe(false)
-  expect(text.includes('⚠ Devir eski')).toBe(false)
-  expect(text.includes('K-004 2026-10-01: Logo: turuncu harf')).toBe(true)
-  expect(text.includes('mavi kuş')).toBe(false)
+test('buildMemoryContext: fresh handoff, active decisions only, empty sections dropped', () => {
+  const handoff = `<!-- handoff: ${stamp(NOW - DAY)} | by: haiku | commit: abc -->\n# Handoff note\n## Direction\nDigging game\n## Unfinished\n—\n## Next step\n- inventory UI`
+  const text = buildMemoryContext({ now: NOW, handoff, commitsSinceHandoff: 2, decisions: DECISIONS, canonical: null, issues: [{ number: 7, title: 'Saving is broken' }] }) ?? ''
+  expect(text.includes('Digging game')).toBe(true)
+  expect(text.includes('Unfinished')).toBe(false)
+  expect(text.includes('⚠ Handoff is stale')).toBe(false)
+  expect(text.includes('D-004 2026-10-01: Logo: orange letter')).toBe(true)
+  expect(text.includes('blue bird')).toBe(false)
   expect(text.includes('Redis')).toBe(false)
-  expect(text.includes('#7 Kaydetme bozuk')).toBe(true)
+  expect(text.includes('#7 Saving is broken')).toBe(true)
 })
 
-test('buildMemoryContext warns on stale devir and returns null when nothing exists', () => {
-  const devir = `<!-- devir: ${stamp(NOW - 20 * DAY)} | yazan: haiku | commit: abc -->\n## Şu an\n- eski iş`
-  const text = buildMemoryContext({ now: NOW, devir, commitsSinceDevir: 30, kararlar: null, kanonik: null, issues: [] }) ?? ''
-  expect(text.includes('⚠ Devir eski (20 gün, 30 commit)')).toBe(true)
-  expect(buildMemoryContext({ now: NOW, devir: null, commitsSinceDevir: null, kararlar: null, kanonik: null, issues: [] })).toBe(null)
+test('buildMemoryContext warns on stale handoff and returns null when nothing exists', () => {
+  const handoff = `<!-- handoff: ${stamp(NOW - 20 * DAY)} | by: haiku | commit: abc -->\n## Now\n- old work`
+  const text = buildMemoryContext({ now: NOW, handoff, commitsSinceHandoff: 30, decisions: null, canonical: null, issues: [] }) ?? ''
+  expect(text.includes('⚠ Handoff is stale (20 days, 30 commits)')).toBe(true)
+  expect(buildMemoryContext({ now: NOW, handoff: null, commitsSinceHandoff: null, decisions: null, canonical: null, issues: [] })).toBe(null)
 })
 
 test('parseIssues + GITHUB_SLUG tolerate junk', () => {
@@ -145,69 +145,69 @@ test('parseIssues + GITHUB_SLUG tolerate junk', () => {
   expect(GITHUB_SLUG.exec('https://github.com/acme/web')?.[1]).toBe('acme/web')
 })
 
-test('isEmptyDevir accepts the BOŞ sentinel in any case, with trailing dots', () => {
-  expect(isEmptyDevir('BOŞ')).toBe(true)
-  expect(isEmptyDevir('  boş.\n')).toBe(true)
-  expect(isEmptyDevir('## Durum\nBOŞ değil')).toBe(false)
-  expect(isEmptyDevir('')).toBe(false)
+test('isEmptyHandoff accepts the EMPTY sentinel in any case, with trailing dots', () => {
+  expect(isEmptyHandoff('EMPTY')).toBe(true)
+  expect(isEmptyHandoff('  empty.\n')).toBe(true)
+  expect(isEmptyHandoff('## Status\nEMPTY it is not')).toBe(false)
+  expect(isEmptyHandoff('')).toBe(false)
 })
 
 test('isCommandText spots slash commands and their echoed output', () => {
   expect(isCommandText('/hub')).toBe(true)
-  expect(isCommandText('<command-name>/devir</command-name>')).toBe(true)
+  expect(isCommandText('<command-name>/handoff</command-name>')).toBe(true)
   expect(isCommandText('<local-command-stdout>ok</local-command-stdout>')).toBe(true)
-  expect(isCommandText('login akışını düzelt')).toBe(false)
+  expect(isCommandText('fix the login flow')).toBe(false)
 })
 
 test('substantiveMessages drops empty and command-only messages', () => {
   const msgs = [
     { role: 'user' as const, text: '/hub' },
     { role: 'assistant' as const, text: '' },
-    { role: 'user' as const, text: 'testleri yaz' },
-    { role: 'assistant' as const, text: 'yazdım' },
+    { role: 'user' as const, text: 'write the tests' },
+    { role: 'assistant' as const, text: 'written' },
   ]
-  expect(substantiveMessages(msgs).map(m => m.text)).toEqual(['testleri yaz', 'yazdım'])
+  expect(substantiveMessages(msgs).map(m => m.text)).toEqual(['write the tests', 'written'])
   expect(substantiveMessages(msgs.slice(0, 2))).toEqual([])
 })
 
 const manyDecisions = (n: number) =>
-  ['| No | Tarih | Durum | Karar |', '|---|---|---|---|',
-    ...Array.from({ length: n }, (_, i) => `| K-${100 + i} | 2026-09-01 | AKTİF | ${'uzun karar metni '.repeat(12)}${i} |`)].join('\n')
+  ['| No | Date | Status | Decision |', '|---|---|---|---|',
+    ...Array.from({ length: n }, (_, i) => `| D-${100 + i} | 2026-09-01 | ACTIVE | ${'long decision text '.repeat(12)}${i} |`)].join('\n')
 
 test('decisions: header counts active rows; more than the limit points at the file', () => {
-  const text = buildMemoryContext({ now: NOW, devir: null, commitsSinceDevir: null, kararlar: manyDecisions(20), kanonik: null, issues: [] }) ?? ''
-  expect(text.includes('### Aktif kararlar (20)')).toBe(true)
-  expect(text.includes('5 aktif karar daha var, dosyayı oku: docs/KARARLAR.md')).toBe(true)
-  const few = buildMemoryContext({ now: NOW, devir: null, commitsSinceDevir: null, kararlar: KARARLAR, kanonik: null, issues: [] }) ?? ''
-  expect(few.includes('### Aktif kararlar (2)')).toBe(true)
-  expect(few.includes('daha var')).toBe(false)
+  const text = buildMemoryContext({ now: NOW, handoff: null, commitsSinceHandoff: null, decisions: manyDecisions(20), canonical: null, issues: [] }) ?? ''
+  expect(text.includes('### Active decisions (20)')).toBe(true)
+  expect(text.includes('5 more active decisions, read the file: docs/DECISIONS.md')).toBe(true)
+  const few = buildMemoryContext({ now: NOW, handoff: null, commitsSinceHandoff: null, decisions: DECISIONS, canonical: null, issues: [] }) ?? ''
+  expect(few.includes('### Active decisions (2)')).toBe(true)
+  expect(few.includes('more active')).toBe(false)
 })
 
 test('the memory cap never cuts the canonical paths or expiry warnings', () => {
-  const devir = `<!-- devir: ${stamp(NOW - DAY)} | yazan: haiku | commit: abc -->\n## Şu an\n${'devir satırı '.repeat(400)}`
-  const kanonik = ['| Varlık | Geçerli yol | Not |', '|---|---|---|', '| Logo | design/brand/logo.svg | v3 |', '', '## Süreli', '- 2026-10-20 | alan adı yenileme | registrar'].join('\n')
-  const issues = Array.from({ length: 10 }, (_, i) => ({ number: i, title: 'uzun issue başlığı '.repeat(8) }))
-  const text = buildMemoryContext({ now: NOW, devir, commitsSinceDevir: 0, kararlar: manyDecisions(20), kanonik, issues }) ?? ''
+  const handoff = `<!-- handoff: ${stamp(NOW - DAY)} | by: haiku | commit: abc -->\n## Now\n${'handoff line '.repeat(400)}`
+  const canonical = ['| Asset | Valid path | Note |', '|---|---|---|', '| Logo | design/brand/logo.svg | v3 |', '', '## Expiring', '- 2026-10-20 | domain name renewal | registrar'].join('\n')
+  const issues = Array.from({ length: 10 }, (_, i) => ({ number: i, title: 'long issue title '.repeat(8) }))
+  const text = buildMemoryContext({ now: NOW, handoff, commitsSinceHandoff: 0, decisions: manyDecisions(20), canonical, issues }) ?? ''
   expect(text.length <= MEMORY_CAP).toBe(true)
   expect(text.includes('- Logo: design/brand/logo.svg (v3)')).toBe(true)
-  expect(text.includes('⚠ Süreli: 2026-10-20 alan adı yenileme')).toBe(true)
+  expect(text.includes('⚠ Expiring: 2026-10-20 domain name renewal')).toBe(true)
 })
 
 test('appendAutoBlock keeps the last blocks and replaces the same session', () => {
-  const block = (s: string, i: number) => renderAutoBlock({ at: NOW + i * 60_000, reason: 'son', prompts: [`istek ${i}`], head: 'h', dirty: 0, session: s })
+  const block = (s: string, i: number) => renderAutoBlock({ at: NOW + i * 60_000, reason: 'end', prompts: [`request ${i}`], head: 'h', dirty: 0, session: s })
   let file: string | null = null
   for (let i = 0; i < 5; i += 1) file = appendAutoBlock(file, block(`s${i}`, i), `s${i}`)
-  expect((file ?? '').match(/oto:başla/g)?.length).toBe(AUTO_KEEP)
-  expect(file?.includes('"istek 0"')).toBe(false)
-  expect(file?.includes('"istek 4"')).toBe(true)
+  expect((file ?? '').match(/auto:start/g)?.length).toBe(AUTO_KEEP)
+  expect(file?.includes('"request 0"')).toBe(false)
+  expect(file?.includes('"request 4"')).toBe(true)
   file = appendAutoBlock(file, block('s4', 9), 's4')
-  expect((file ?? '').match(/oturum: s4/g)?.length).toBe(1)
-  expect(file?.includes('"istek 9"')).toBe(true)
-  expect(file?.includes('"istek 2"')).toBe(true)
-  // Session start shows every block newer than the curated devir.
-  expect(withAutoBlock(null, file)?.match(/oto:başla/g)?.length).toBe(AUTO_KEEP)
+  expect((file ?? '').match(/session: s4/g)?.length).toBe(1)
+  expect(file?.includes('"request 9"')).toBe(true)
+  expect(file?.includes('"request 2"')).toBe(true)
+  // Session start shows every block newer than the curated handoff.
+  expect(withAutoBlock(null, file)?.match(/auto:start/g)?.length).toBe(AUTO_KEEP)
 })
 
-test('DEVIR_SYSTEM asks for the open child sessions heading', () => {
-  expect(DEVIR_SYSTEM.includes('Açık çocuklar (id, iş, durum)')).toBe(true)
+test('HANDOFF_SYSTEM asks for the open child sessions heading', () => {
+  expect(HANDOFF_SYSTEM.includes('Open child sessions (id, task, status)')).toBe(true)
 })

@@ -1,8 +1,8 @@
-# Review kırmızı çizgileri
-<!-- /code-review bu dosyayı okur (kök ve üst klasör REVIEW.md). 5-10 satır; projeye özgü olanı yaz, genel iyi pratiği değil. -->
-- Para/ödeme ve kimlik kodu: her değişiklikte test + insan onayı; tutar hesabı yuvarlama hatasına bak.
-- Commit'lenmiş migration düzenlenmez; veri silen migration geri alma adımı olmadan geçmez.
-- Sır (anahtar, token) koda ve loga girmez; kullanıcıya hata ayrıntısı sızmaz.
-- Dış girdi (istek, dosya, webhook) sınırda doğrulanır.
-- Görsel değişiklik: KANONIK referansıyla karşılaştırılmış ekran görüntüsü olmadan bitti sayılmaz.
-- <projeye özel: dokunulmaz dosya / API sözleşmesi / performans bütçesi>
+# Review red lines
+<!-- /code-review reads this file (REVIEW.md in the root and parent folders). 5-10 lines; write what is specific to the project, not general good practice. -->
+- Money/payment and auth code: tests + human approval on every change; check amount calculations for rounding errors.
+- A committed migration is not edited; a migration that deletes data does not pass without a rollback step.
+- Secrets (keys, tokens) do not go into code or logs; error details do not leak to users.
+- External input (request, file, webhook) is validated at the boundary.
+- Visual change: not done without a screenshot compared with the CANONICAL reference.
+- <project-specific: untouchable file / API contract / performance budget>

@@ -1,6 +1,6 @@
 # Armada of Claude
 
-*[Türkçe](README.tr.md)*
+*[Turkish](README.tr.md)*
 
 A portable Claude Code setup kit. One installer turns a plain `~/.claude` into a working environment:
 settings and plan profiles, a global `CLAUDE.md` with rules, a weekly-quota "tempo" status line,
@@ -10,8 +10,7 @@ cache warning, lesson capture, subagent panel, multi-model council and more).
 Nothing in the kit is tied to one person's machine. Project paths, the projects the dashboard watches,
 the plan profile and optional integrations all come from **your** setup, entered at install time or later.
 
-> The kit's working language is Turkish: rules, skills, slash command names and panel text are in Turkish.
-> Claude follows them in any language; you can translate `CLAUDE.global.md` and `rules/core.md` if you prefer.
+> Everything here is in English: rules, skills, commands and panel text. Claude still answers in the language you write in.
 
 ## Requirements
 - Claude Code **2.1.354** or newer (`install.ps1 -Check` warns on older versions).
@@ -37,37 +36,37 @@ Restart Claude Code afterwards. After the first reply the status line shows `7d:
 |---|---|
 | Projects shown on the dashboard | `claude plugin configure armada@inline` → `projects` = `Name=Path,Name=Path` (e.g. `MyApp=C:/dev/myapp`), or the **+** button in the panel |
 | Plan / model / effort / auto-compact | `-Profile max100` or `pro20` (`profiles/*.json`) |
-| Optional mods | `-Mods kovan,armada-tema` to add, `-Remove <mod>` to drop |
+| Optional mods | `-Mods hive,armada-theme` to add, `-Remove <mod>` to drop |
 | Council members | `mods/llm-council/council.config.json` (Claude-only by default; add Codex or local Ollama members) |
 | Codex session path | `CODEX_HOME` or `~/.codex` |
-| Your own tool notes | `~/.claude/araclar/<tool>.md` (outside the kit, see `skills/arac-rotasi`) |
+| Your own tool notes | `~/.claude/tools/<tool>.md` (outside the kit, see `skills/tool-routes`) |
 
-Per project, once, in a session opened in that repo: `/kur <one-line project direction>` sets up project memory
-(`docs/DEVIR.md`, `KARARLAR.md`, `KANONIK.md`, `DERSLER.md`, `_arsiv/`, a pre-commit gate).
+Per project, once, in a session opened in that repo: `/init-memory <one-line project direction>` sets up project memory
+(`docs/HANDOFF.md`, `DECISIONS.md`, `CANONICAL.md`, `LESSONS.md`, `_archive/`, a pre-commit gate).
 
 ## What's inside
 | Path | Purpose |
 |---|---|
 | `CLAUDE.global.md` → `~/.claude/CLAUDE.md` | Orchestrator rules, model routing, tempo, source-of-truth order |
 | `rules/core.md` | Code, security, verification, git and token discipline for every agent |
-| `statusline-pace.ps1` | `7d:used% tempo:elapsed%` + `5h:` + `ctx:`; red `FREN` when usage runs >10 points ahead of time |
+| `statusline-pace.ps1` | `7d:used% tempo:elapsed%` + `5h:` + `ctx:`; red `BRAKE` when usage runs >10 points ahead of time |
 | `agents/worker-{haiku,sonnet,opus}.md` | Subagents that enforce the model table |
 | `profiles/*.json` | settings.json overlays per plan |
-| `skills/` | model selection, tempo, project memory, cleanup, research router, Codex/agy workers, reverse engineering, video, council, grilling, anti-slop |
-| `hafiza/hafiza.ps1` | `kur` (set up project memory) and `kontrol` (zero-token health check) |
+| `skills/` | model selection, tempo, project memory, cleanup, research router, Codex/agy workers, reverse engineering, video, learning from videos, council, grilling, anti-slop |
+| `project-memory/project-memory.ps1` | `init` (set up project memory) and `check` (zero-token health check) |
 | `templates/` | project `CLAUDE.md`, `AGENTS.md`, memory skeleton |
 | `mods/` | Claude Code mods, loaded through `CLAUDE_CODE_PLUGIN_DIRS` |
-| `takip/` | optional daily "what's new" tracker for Claude releases (scheduled task, proposes only) |
-| `GELEN.md` | inbox: sessions in other projects add a line here instead of editing the kit directly |
-| `GOZDEN-GECIR.md` | dated facts that go stale; `-Check` flags rows older than 30 days |
+| `tracking/` | optional daily "what's new" tracker for Claude releases (scheduled task, proposes only) |
+| `INBOX.md` | inbox: sessions in other projects add a line here instead of editing the kit directly |
+| `REVIEW.md` | dated facts that go stale; `-Check` flags rows older than 30 days |
 
 ## Mods
-Always installed: `armada` (dashboard, `/hub`, `/devir`, `/kontrol`, `/kur`, command guide on `k`), `cache-tax`
+Always installed: `armada` (dashboard, `/hub`, `/handoff`, `/check`, `/init-memory`, command guide on `k`), `cache-tax`
 (warns before sending into a cold prompt cache), `reflect` (offers to save a correction as a lesson in
-`docs/DERSLER.md`), `savvy` (subagent panel), `donanim` (live hardware panel, Windows), `ponytail-fold`,
+`docs/LESSONS.md`), `savvy` (subagent panel), `hardware` (live hardware panel, Windows), `ponytail-fold`,
 `llm-council` (`/council <topic>`: several models discuss, one chair summarises).
 
-Optional: `kovan` (quota-aware 24/7 work loop; per-project rules in `.claude/kovan.json`), `armada-tema` (theme).
+Optional: `hive` (quota-aware 24/7 work loop; per-project rules in `.claude/hive.json`), `armada-theme` (theme).
 Off by default: `blast-radius` (stops destructive commands and lists what would be lost).
 
 Check a mod: `claude plugin validate mods/<mod>`; unit tests: `pwsh scripts/test-all.ps1`.
@@ -89,4 +88,4 @@ goes to opus, non-code to sonnet, mechanical work to haiku; Codex/agy only when 
 entries from `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json`.
 
 ## License
-MIT, see `LICENSE`. Third-party skills that carry a `KAYNAK.md` (source note) keep their original licence.
+MIT, see `LICENSE`. Third-party skills that carry a `SOURCE.md` (source note) keep their original licence.

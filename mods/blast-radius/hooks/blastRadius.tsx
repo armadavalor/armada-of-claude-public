@@ -13,7 +13,7 @@ const TRUSTED_ORIGINS = new Set(['composer', 'bridge', 'sdk'])
 const WALK_TIMEOUT_MS = 3_000
 const GIT_TIMEOUT_MS = 10_000
 const PREVIEW_CHARS = 70
-const DENY_ON_ERROR = 'blastRadius: koruma hata verdi; komut durduruldu.'
+const DENY_ON_ERROR = 'blastRadius: the guard failed; command stopped.'
 const POSIX_TMP = '/tmp'
 
 const blast = atom({ plugin: 'blast-radius', key: 'blastRadius' } as const, {
@@ -98,7 +98,7 @@ async function guard($: Api, command: string): Promise<string | null> {
   const { approvals } = await read($, blast)
   if (hasApproval(approvals, key, now)) {
     await update($, blast, s => ({ ...s, approvals: { ...dropUnresolved(consumeApproval(s.approvals, key)) } }))
-    $.ui.toast('blastRadius: onaylı yıkıcı komut çalışıyor')
+    $.ui.toast('blastRadius: running the approved destructive command')
     return null
   }
   const { losses, git } = await lossesOf($, findings, cwd)
@@ -119,7 +119,7 @@ const clip = (s: string) => (s.length > PREVIEW_CHARS ? `${s.slice(0, PREVIEW_CH
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'silme-onay', description: 'Durdurulan yıkıcı komutu tek seferlik onayla (5 dk; hedef çözülemiyorsa yalnız hemen tekrar)' })
+    await $.command.register({ name: 'approve-delete', description: 'Approve the stopped destructive command once (5 min; if a target cannot be resolved, only for an immediate retry)' })
     return next(e)
   })
 
@@ -133,11 +133,11 @@ export const register: Register = on => {
     return deny ? { deny } : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : { deny: DENY_ON_ERROR }))
 
-  on('command.run', { command: 'silme-onay' }, async ($, e) => {
-    if (!TRUSTED_ORIGINS.has(e.origin.kind)) return { text: 'Onay yalnız kullanıcının kendi yazdığı komutla verilir.' }
+  on('command.run', { command: 'approve-delete' }, async ($, e) => {
+    if (!TRUSTED_ORIGINS.has(e.origin.kind)) return { text: 'Only a command typed by the user can approve.' }
     const { pending } = await read($, blast)
-    const when = pending && isUnresolvedKey(pending.key) ? 'yalnız hemen gelen tekrar denemede (hedef çözülemedi)' : '5 dk içinde'
-    return { text: (await approve($)) ? `Onaylandı: durdurulan komut ${when} bir kez çalışabilir; tekrar dene.` : 'Bekleyen yıkıcı komut yok.' }
+    const when = pending && isUnresolvedKey(pending.key) ? 'only on an immediate retry (target not resolved)' : 'within 5 min'
+    return { text: (await approve($)) ? `Approved: the stopped command may run once, ${when}; try again.` : 'No destructive command is waiting.' }
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -146,9 +146,9 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     return (
       <Box gap={1}>
-        <Text wrap="truncate-end" color="error">{`Yıkıcı komut durduruldu: `}<Text dimColor>{clip(pending.command)}</Text></Text>
-        <Button key="go" label="Devam (tek sefer)" onPress={async () => { if (await approve($)) { $.ui.toast('Onaylandı'); void $.prompt.fill({ text: `Onayladım, durdurulan komutu aynen tekrar çalıştır: ${pending.command}`, mode: 'replace' }) } }} />
-        <Button key="cancel" label="İptal" onPress={() => update($, blast, s => ({ ...s, pending: null }))} />
+        <Text wrap="truncate-end" color="error">{`Destructive command stopped: `}<Text dimColor>{clip(pending.command)}</Text></Text>
+        <Button key="go" label="Allow once" onPress={async () => { if (await approve($)) { $.ui.toast('Approved'); void $.prompt.fill({ text: `Approved, run the stopped command again exactly as it was: ${pending.command}`, mode: 'replace' }) } }} />
+        <Button key="cancel" label="Cancel" onPress={() => update($, blast, s => ({ ...s, pending: null }))} />
       </Box>
     )
   })

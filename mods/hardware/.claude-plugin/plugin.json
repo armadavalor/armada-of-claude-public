@@ -1,0 +1,12 @@
+{
+  "name": "hardware",
+  "version": "0.1.1",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada of Claude: live hardware panel for this machine (CPU, RAM, GPU, VRAM and disk use); opens only with /hardware",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}

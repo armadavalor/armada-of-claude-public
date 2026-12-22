@@ -1,9 +1,9 @@
 #!/bin/sh
-# Armada of Claude: hafıza kapısı (hafiza.ps1 kontrol -Kapi).
-# Durdurur: koddan _arsiv/ referansı, kopya/geçici adlı dosya, Durum'suz KARARLAR satırı,
-# staged DEVIR'de otomatik oturum bloğu (<!-- oto:başla -->).
-# Bilerek geçmek için: git commit --no-verify
-H="$HOME/.claude/hafiza/hafiza.ps1"
-[ -n "$CLAUDE_CONFIG_DIR" ] && [ -f "$CLAUDE_CONFIG_DIR/hafiza/hafiza.ps1" ] && H="$CLAUDE_CONFIG_DIR/hafiza/hafiza.ps1"
+# Armada of Claude: memory gate (project-memory.ps1 check -Gate).
+# Stops: code references to _archive/, files named like a copy or temp file, DECISIONS rows without a Status,
+# an automatic session block (<!-- auto:start -->) in the staged HANDOFF.
+# To bypass on purpose: git commit --no-verify
+H="$HOME/.claude/project-memory/project-memory.ps1"
+[ -n "$CLAUDE_CONFIG_DIR" ] && [ -f "$CLAUDE_CONFIG_DIR/project-memory/project-memory.ps1" ] && H="$CLAUDE_CONFIG_DIR/project-memory/project-memory.ps1"
 if [ ! -f "$H" ] || ! command -v pwsh >/dev/null 2>&1; then exit 0; fi
-exec pwsh -NoProfile -File "$H" kontrol "$(git rev-parse --show-toplevel)" -Kapi
+exec pwsh -NoProfile -File "$H" check "$(git rev-parse --show-toplevel)" -Gate

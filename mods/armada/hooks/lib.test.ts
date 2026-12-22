@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { addToLayer, bar, classifySkills, claudeQuota, effectiveProjects, dailyTotal, fmtTokens, isKitBehind, kitLines, kitSkillNames, kitSyncToast, kitSyncable, kitVersionLabel, liveLimits, optionList, parseKitCheck, parseCodexAppServer, parseCodexLine, parseDailySeries, parseDailyUsage, parseGitStatus, parseLastCommit, parseProjectInput, parseProjects, projectForCwd, providerTotal, removeFromLayer, skillSummary } from './lib'
+import { addToLayer, classifySkills, claudeQuota, effectiveProjects, dailyTotal, fmtTokens, isKitBehind, kitLines, kitSkillNames, kitSyncToast, kitSyncable, kitVersionLabel, liveLimits, optionList, parseKitCheck, parseCodexAppServer, parseCodexLine, parseDailySeries, parseDailyUsage, parseGitStatus, parseLastCommit, parseProjectInput, parseProjects, projectForCwd, providerTotal, removeFromLayer, skillSummary, withToday } from './lib'
 
 // Windows-style path without backslash escapes in source.
 const win = (path: string) => path.split('/').join(String.fromCharCode(92))
@@ -21,7 +21,7 @@ test('parseCodexLine maps windows', () => {
     payload: { rate_limits: { primary: { used_percent: 40, window_minutes: 300, resets_at: 1800000000 }, secondary: { used_percent: 12, window_minutes: 10080 } } },
   })
   const row = parseCodexLine(line)
-  expect(row?.windows.map(w => w.label)).toEqual(['5 saat', 'haftalık'])
+  expect(row?.windows.map(w => w.label)).toEqual(['5-hour', 'weekly'])
   expect(row?.windows[0]?.resetsAt).toBe(1_800_000_000_000)
   expect(parseCodexLine('{"x":1}')).toBe(null)
   expect(parseCodexLine('not json')).toBe(null)
@@ -34,7 +34,7 @@ test('parseCodexAppServer reads the rateLimits/read answer, stamped now', () => 
   } } })
   const out = ['{"id":1,"result":{}}', '{"method":"account/updated","params":{}}', answer].join('\n')
   const row = parseCodexAppServer(out, 42)
-  expect(row?.windows.map(w => [w.label, w.percentUsed])).toEqual([['5 saat', 7], ['haftalık', 31]])
+  expect(row?.windows.map(w => [w.label, w.percentUsed])).toEqual([['5-hour', 7], ['weekly', 31]])
   expect(row?.windows[0]?.resetsAt).toBe(1_800_000_000_000)
   expect(row?.asOf).toBe(42)
   expect(parseCodexAppServer('{"id":2,"error":{"message":"not logged in"}}', 1)).toBe(null)
@@ -43,13 +43,13 @@ test('parseCodexAppServer reads the rateLimits/read answer, stamped now', () => 
 
 test('claudeQuota labels and empty state', () => {
   const q = claudeQuota([{ kind: 'five_hour', percentUsed: 30 }, { kind: 'seven_day', percentUsed: 55 }], 1)
-  expect(q.windows.map(w => w.label)).toEqual(['5 saat', 'haftalık'])
+  expect(q.windows.map(w => w.label)).toEqual(['5-hour', 'weekly'])
   expect(claudeQuota([], 1).missing).not.toBe(null)
 })
 
-test('parseProjects reads "Ad=Yol", skips malformed and duplicate entries', () => {
+test('parseProjects reads "Name=Path", skips malformed and duplicate entries', () => {
   const aiRoot = win('C:/dev/WebShop')
-  const list = parseProjects(['MyTool=C:/dev/MyTool', ` WebShop = ${aiRoot} `, 'bozuk', '=C:/x', 'mytool=C:/y'])
+  const list = parseProjects(['MyTool=C:/dev/MyTool', ` WebShop = ${aiRoot} `, 'broken', '=C:/x', 'mytool=C:/y'])
   expect(list.map(p => p.id)).toEqual(['mytool', 'webshop'])
   expect(list[1]?.name).toBe('WebShop')
   expect(list[1]?.root).toBe(aiRoot)
@@ -70,13 +70,6 @@ test('projectForCwd is case- and slash-insensitive', () => {
   expect(projectForCwd('C:/dev/MyTool', [])).toBe(null)
 })
 
-test('bar fills proportionally and clamps', () => {
-  expect(bar(50, 10)).toBe('█████░░░░░')
-  expect(bar(0, 4)).toBe('░░░░')
-  expect(bar(150, 4)).toBe('████')
-  expect(bar(-5, 4)).toBe('░░░░')
-})
-
 test('liveLimits drops windows whose reset has passed', () => {
   const now = Date.parse('2026-10-14T12:00:00Z')
   const limits = [
@@ -90,13 +83,13 @@ test('liveLimits drops windows whose reset has passed', () => {
 test('claudeQuota keeps the cache time as asOf', () => {
   expect(claudeQuota([{ kind: 'seven_day', percentUsed: 40 }], 500, 100).asOf).toBe(100)
   expect(claudeQuota([], 500).asOf).toBe(500)
-  expect(claudeQuota([], 500).missing).toBe('ilk yanıttan sonra gelir')
+  expect(claudeQuota([], 500).missing).toBe('comes after the first answer')
 })
 
 const NO_PARTS = { toLive: 0, toKit: 0, unregistered: 0, conflict: 0, broken: 0 }
 
 test('parseKitCheck groups items by what fixes them', () => {
-  const items = ['kit-yeni', 'canlida-yok', 'canli-yeni', 'kitte-yok', 'kayitsiz', 'cakisma', 'farkli', 'kirik-atif', 'gozden-gecir']
+  const items = ['kit-newer', 'missing-live', 'live-newer', 'missing-kit', 'unregistered', 'conflict', 'different', 'broken-link', 'review-due']
     .map((status, i) => ({ path: `f${i}`, status }))
   const out = parseKitCheck(JSON.stringify({ version: 'v', drift: 8, review: 1, items }))
   expect(out?.parts).toEqual({ toLive: 2, toKit: 2, unregistered: 1, conflict: 2, broken: 1 })
@@ -107,25 +100,25 @@ test('kitLines explains each drift kind in plain words', () => {
   expect(kitLines(base)).toEqual([])
   const lines = kitLines({ ...base, drift: 9, parts: { toLive: 2, toKit: 3, unregistered: 1, conflict: 2, broken: 1 } })
   expect(lines).toEqual([
-    'Kit: 2 dosya kitte güncellendi, bu makineye henüz kopyalanmadı',
-    'Kit: 3 dosya bu makinede değişti, kite geri yazılmadı (eşitleyince kit reposunda commit bekler)',
-    'Kit: 2 dosya hem kitte hem makinede değişti; elle birleştir (install.ps1 -Check listeler)',
-    'Kit: 1 skill bağlantısı kırık (install.ps1 -Check listeler)',
+    '2 files updated in the kit, not copied to this machine yet',
+    '3 files changed on this machine, not written back to the kit (after Sync: commit in the kit repo)',
+    '2 files changed both in the kit and on this machine; merge by hand (see install.ps1 -Check)',
+    '1 broken skill link (see install.ps1 -Check)',
   ])
-  expect(kitLines({ ...base, drift: 4 })).toEqual(['Kit: 4 dosya kitle bu makine arasında farklı (install.ps1 -Check listeler)'])
-  expect(kitLines({ ...base, installed: 'u' })).toEqual(['Kit: v hazır, bu makinede u kurulu · ⬆ Kiti güncelle'])
+  expect(kitLines({ ...base, drift: 4 })).toEqual(['4 files out of step between the kit and this machine (see install.ps1 -Check)'])
+  expect(kitLines({ ...base, installed: 'u' })).toEqual(['v is ready, this machine has u · Update kit'])
   expect(kitSyncable({ ...base, parts: { ...NO_PARTS, toLive: 2, toKit: 1, conflict: 4 } })).toBe(3)
   expect(kitSyncable(null)).toBe(0)
-  expect(kitLines({ ...base, review: 2 })).toEqual(['Kit: 2 bilgi 30 günü geçti · GOZDEN-GECIR.md'])
+  expect(kitLines({ ...base, review: 2 })).toEqual(['2 facts not reviewed for 30 days · REVIEW.md'])
 })
 
 test('kitSyncToast says what moved and what is left', () => {
-  expect(kitSyncToast('{"toLive":2,"toKit":0,"left":0}')).toBe('Kit eşitlendi: 2 dosya bu makineye yazıldı')
+  expect(kitSyncToast('{"toLive":2,"toKit":0,"left":0}')).toBe('Kit synced: 2 files to this machine')
   expect(kitSyncToast('noise\n{"toLive":1,"toKit":3,"left":1}')).toBe(
-    'Kit eşitlendi: 1 dosya bu makineye, 3 dosya kite yazıldı · kit reposunda commit bekliyor · 1 dosya elle birleştirilmeli',
+    'Kit synced: 1 file to this machine, 3 files to the kit · waiting for a commit in the kit repo · 1 file must be merged by hand',
   )
-  expect(kitSyncToast('{"toLive":0,"toKit":0,"left":0}')).toBe('Kit: zaten eşit')
-  expect(kitSyncToast('{"toLive":0,"toKit":0,"left":2}')).toBe('Kit: eşitlenecek dosya yok, 2 dosya elle birleştirilmeli')
+  expect(kitSyncToast('{"toLive":0,"toKit":0,"left":0}')).toBe('Kit: already in sync')
+  expect(kitSyncToast('{"toLive":0,"toKit":0,"left":2}')).toBe('Kit: nothing to sync, 2 files must be merged by hand')
   expect(kitSyncToast('boom')).toBeNull()
 })
 
@@ -136,7 +129,7 @@ test('parseKitCheck reads the -Check -Json line', () => {
 })
 
 test('parseKitCheck skips warning lines printed after the JSON', () => {
-  const text = '{"version":"1.28","drift":0,"review":0,"items":[]}\r\nWARNING: Claude Code 2.1.325 eski\r\n'
+  const text = '{"version":"1.28","drift":0,"review":0,"items":[]}\r\nWARNING: Claude Code 2.1.325 is too old\r\n'
   expect(parseKitCheck(text)?.version).toBe('1.28')
 })
 
@@ -165,8 +158,8 @@ test('parseDailyUsage validates and sorts sessions by total', () => {
     date: '2026-10-19',
     providers: [
       { provider: 'Claude', sessions: [
-        { id: 'a', title: 'küçük', project: 'P', model: 'm', input: 1, cacheWrite: 2, cacheRead: 3, output: 4, total: 10, lastAt: 5 },
-        { id: 'b', title: 'büyük', project: 'P', model: 'm', input: 10, cacheWrite: 0, cacheRead: 0, output: 90, total: 100, lastAt: 6 },
+        { id: 'a', title: 'small', project: 'P', model: 'm', input: 1, cacheWrite: 2, cacheRead: 3, output: 4, total: 10, lastAt: 5 },
+        { id: 'b', title: 'big', project: 'P', model: 'm', input: 10, cacheWrite: 0, cacheRead: 0, output: 90, total: 100, lastAt: 6 },
         { id: 'bad' },
       ] },
     ],
@@ -207,44 +200,52 @@ test('parseDailySeries keeps well-formed days in order, drops the rest', () => {
 const NO_LAYER = { added: [], hidden: [] }
 
 test('effectiveProjects: option + added, first id wins, hidden ids removed', () => {
-  const opt = ['MyTool=C:/a', 'Oyun=D:/oyun']
-  expect(effectiveProjects(opt, NO_LAYER).map(p => p.id)).toEqual(['mytool', 'oyun'])
-  const layer = { added: ['Yeni=C:/yeni', 'mytool=C:/baska', 'bozuk'], hidden: ['oyun'] }
+  const opt = ['MyTool=C:/a', 'Game=D:/game']
+  expect(effectiveProjects(opt, NO_LAYER).map(p => p.id)).toEqual(['mytool', 'game'])
+  const layer = { added: ['New=C:/new', 'mytool=C:/elsewhere', 'broken'], hidden: ['game'] }
   const list = effectiveProjects(opt, layer)
-  expect(list.map(p => [p.id, p.root])).toEqual([['mytool', 'C:/a'], ['yeni', 'C:/yeni']])
+  expect(list.map(p => [p.id, p.root])).toEqual([['mytool', 'C:/a'], ['new', 'C:/new']])
 })
 
-test('parseProjectInput accepts Ad=Yol and names the reason otherwise', () => {
-  expect(parseProjectInput(' Oyun = D:/oyun ')).toEqual({ project: { id: 'oyun', name: 'Oyun', root: 'D:/oyun' } })
-  expect(parseProjectInput('D:/oyun')).toHaveProperty('error')
-  expect(parseProjectInput('=D:/oyun')).toHaveProperty('error')
-  expect(parseProjectInput('!!!=D:/oyun')).toHaveProperty('error')
+test('parseProjectInput accepts Name=Path and names the reason otherwise', () => {
+  expect(parseProjectInput(' Game = D:/game ')).toEqual({ project: { id: 'game', name: 'Game', root: 'D:/game' } })
+  expect(parseProjectInput('D:/game')).toHaveProperty('error')
+  expect(parseProjectInput('=D:/game')).toHaveProperty('error')
+  expect(parseProjectInput('!!!=D:/game')).toHaveProperty('error')
 })
 
 test('addToLayer stores a new entry, un-hides a hidden id and does not duplicate an option project', () => {
-  const opt = ['Oyun=D:/oyun']
-  const added = addToLayer(NO_LAYER, opt, { id: 'yeni', name: 'Yeni', root: 'C:/yeni' })
-  expect(added).toEqual({ added: ['Yeni=C:/yeni'], hidden: [] })
-  const back = addToLayer({ added: [], hidden: ['oyun'] }, opt, { id: 'oyun', name: 'Oyun', root: 'D:/oyun' })
+  const opt = ['Game=D:/game']
+  const added = addToLayer(NO_LAYER, opt, { id: 'new', name: 'New', root: 'C:/new' })
+  expect(added).toEqual({ added: ['New=C:/new'], hidden: [] })
+  const back = addToLayer({ added: [], hidden: ['game'] }, opt, { id: 'game', name: 'Game', root: 'D:/game' })
   expect(back).toEqual({ added: [], hidden: [] })
 })
 
 test('removeFromLayer drops an added entry, hides an option project, and never touches the others', () => {
-  const opt = ['Oyun=D:/oyun']
-  const layer = { added: ['Yeni=C:/yeni', 'Öteki=C:/oteki'], hidden: [] }
-  expect(removeFromLayer(layer, opt, 'yeni')).toEqual({ added: ['Öteki=C:/oteki'], hidden: [] })
-  expect(removeFromLayer(layer, opt, 'oyun')).toEqual({ added: layer.added, hidden: ['oyun'] })
-  expect(removeFromLayer({ added: [], hidden: ['oyun'] }, opt, 'oyun').hidden).toEqual(['oyun'])
+  const opt = ['Game=D:/game']
+  const layer = { added: ['New=C:/new', 'Other=C:/other'], hidden: [] }
+  expect(removeFromLayer(layer, opt, 'new')).toEqual({ added: ['Other=C:/other'], hidden: [] })
+  expect(removeFromLayer(layer, opt, 'game')).toEqual({ added: layer.added, hidden: ['game'] })
+  expect(removeFromLayer({ added: [], hidden: ['game'] }, opt, 'game').hidden).toEqual(['game'])
 })
 
 test('skills: kit folders, external and ignore count as kit; the rest is this env only', () => {
-  const kit = kitSkillNames(['tempo', 'temizlik'], { external: [{ name: 'graphify' }, { bad: 1 }], ignore: ['learned'] })
-  const rows = classifySkills(['tempo', 'graphify', 'learned', 'my-own'], ['proj-skill', 'temizlik'], kit)
+  const kit = kitSkillNames(['tempo', 'cleanup'], { external: [{ name: 'graphify' }, { bad: 1 }], ignore: ['learned'] })
+  const rows = classifySkills(['tempo', 'graphify', 'learned', 'my-own'], ['proj-skill', 'cleanup'], kit)
   expect(rows.map(r => `${r.name}:${r.where}:${r.isKit}`)).toEqual([
-    'graphify:kullanıcı:true', 'learned:kullanıcı:true', 'temizlik:proje:true', 'tempo:kullanıcı:true',
-    'my-own:kullanıcı:false', 'proj-skill:proje:false',
+    'cleanup:project:true', 'graphify:user:true', 'learned:user:true', 'tempo:user:true',
+    'my-own:user:false', 'proj-skill:project:false',
   ])
-  expect(skillSummary(rows)).toBe('6 skill · 2 yalnız bu env')
+  expect(skillSummary(rows)).toBe('6 skills · 2 in this env only')
   expect(skillSummary(classifySkills(['a'], [], null))).toBe('1 skill')
   expect(skillSummary([])).toBe('')
+})
+
+test('withToday ends the trend with today, at the same length', async () => {
+  const days = [{ date: '2026-10-17', total: 1 }, { date: '2026-10-18', total: 2 }]
+  // The scan was made today: its own (older) reading of today is replaced.
+  expect(withToday(days, '2026-10-18', 9)).toEqual([{ date: '2026-10-17', total: 1 }, { date: '2026-10-18', total: 9 }])
+  // Yesterday's scan: the window moves on by a day.
+  expect(withToday(days, '2026-10-19', 9)).toEqual([{ date: '2026-10-18', total: 2 }, { date: '2026-10-19', total: 9 }])
 })

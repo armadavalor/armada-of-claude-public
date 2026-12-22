@@ -1,0 +1,11 @@
+{
+  "name": "armada-theme",
+  "version": "0.2.0",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada theme: dark teal gradient with grain and an .aa tag bottom right that now and then types itself out to .armada; /armada-theme live|still|off",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}

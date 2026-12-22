@@ -1,19 +1,21 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { DailyUsage, FirstStep, Note, ProjectRow, QuotaRow, UsageHistory } from '../types'
-import { BAR_MAX, BAR_MIN, BAR_RESERVED, helpBlock, kitBlock, projectCard, quotaBlock, skillsBlock, trendRow, usageBlock } from './cards'
-import { type Alerts, alertState, alertToasts, badgeItems, badgeStrip, calm, chip, compactParts, section } from './viz'
-import { contextHighRow, suggestionRow } from './brief'
+import type { DailyUsage, DaySpend, FirstStep, Note, ProjectRow, QuotaRow, UsageHistory } from '../types'
+import { helpBlock, kitBlock, layoutOf, nameColumn, otherQuotaBlock, overview, projectCard, projectSummary, skillsBlock, trendRow, usageBlock } from './cards'
+import { type Alerts, alertState, alertToasts, calm, chip, claudeTempo, section, shortModel } from './viz'
+import { suggestionRow } from './brief'
+import { isYoung, readCache, refreshCached } from './cache'
+import type { Source } from './cache'
 import { withBar } from './bar'
 import { FIRST_STEPS_FOOTER, FIRST_STEPS_TITLE, firstSteps, hideKey } from './firstSteps'
 import {
-  BIG_SESSION_TOKENS, HABIT_PREFIX, RETENTION_MS, dayKey, newHabit, parseHabit, parsePrefs, pickSuggestion,
+  HABIT_PREFIX, RETENTION_MS, dayKey, newHabit, parseHabit, pickSuggestion,
   sessionMetricsLine, snoozeFor, suggestionsText, weeklyTempo, withCommand, withTurn,
 } from './habits'
 import type { SessionHabit, Snoozes, Suggestion } from './habits'
 import type { CommandEntry } from './help'
-import { helpItems, helpText, parseKontrolArgs, parseYon } from './help'
+import { helpItems, helpText, parseCheckArgs, parseDirection } from './help'
 import {
   autoNoteText,
   claudeQuota,
@@ -30,6 +32,7 @@ import {
   parseGitStatus,
   optionList,
   kitSyncToast,
+  NO_PARTS,
   parseKitCheck,
   parseLastCommit,
   parseProjectInput,
@@ -40,71 +43,82 @@ import {
   relTime,
   removeFromLayer,
   untilTime,
+  withToday,
   classifySkills,
   kitSkillNames,
 } from './lib'
 import type { ClaudeLimit, KitStatus, Project, ProjectLayer, SkillRow } from './lib'
 import {
   AUTO_FILE,
-  DEVIR_SYSTEM,
+  HANDOFF_SYSTEM,
   DOCS,
   GITHUB_SLUG,
   ISSUE_LIMIT,
   appendAutoBlock,
   buildMemoryContext,
-  devirPrompt,
+  handoffPrompt,
   hasAutoBlock,
-  isEmptyDevir,
-  parseDevirMeta,
+  isEmptyHandoff,
+  parseHandoffMeta,
   parseIssues,
   redact,
   renderAutoBlock,
-  renderDevirDoc,
+  renderHandoffDoc,
   stripAutoBlock,
   substantiveMessages,
   withAutoBlock,
 } from './memory'
 import type { GitFacts } from './memory'
 
-import { configDir, fileExists, isTempoOff, joinPath, readText, run, runHafiza, tempoFlagPath } from './io'
+import { configDir, fileExists, isTempoOff, joinPath, readText, run, runMemory, tempoFlagPath } from './io'
 import type { Api, RunResult } from './io'
-import { denetimBlock } from './denetimCard'
-import { denetimText, loadDenetimView, reportPath, runDenetim } from './denetimIo'
-import type { DenetimView } from './denetimIo'
+import { auditBlock } from './auditCard'
+import { auditText, loadAuditView, reportPath, runAudit } from './auditIo'
+import type { AuditView } from './auditIo'
 
 const PANE = 'armada'
 const TITLE = 'Armada of Claude'
-const NO_PROJECTS = 'proje yok: PROJELER kartında “+ Proje ekle” (ya da claude plugin configure armada@inline)'
-const HUB_CLOSED = 'Hub paneli kapandı; yeniden açmak için /hub.'
+/** Pane width until the surface has measured. */
+const DEFAULT_COLUMNS = 80
+const NO_PROJECTS = 'no projects: “+ Add project” in the Projects section (or claude plugin configure armada@inline)'
+const HUB_CLOSED = 'Hub panel closed; /hub opens it again.'
 const REFRESH_MS = 5 * 60_000
+/** How long a shared value counts as new. Just under REFRESH_MS, so an open hub reads again on every tick. */
+const PROJECTS_FRESH_MS = 4 * 60_000
+const CODEX_FRESH_MS = 4 * 60_000
+/** Reads every transcript touched today (seconds of disk work): not on every tick. */
+const USAGE_FRESH_MS = 10 * 60_000
+const KIT_FRESH_MS = 30 * 60_000
 const TAIL_BYTES = 3_000_000
-const DEVIR_MESSAGES = 30
+const HANDOFF_MESSAGES = 30
 const RECENT_PROMPTS = 5
 const NOTE_CHARS = 400
-const DEVIR_FRESH_MS = 30 * 60_000
+const HANDOFF_FRESH_MS = 30 * 60_000
 const GIT_TIMEOUT_MS = 10_000
 const GH_TIMEOUT_MS = 5_000
 const LOG_LINES = 5
 const MESSAGE_CHARS = 600
-const KIT_TIMEOUT_MS = 20_000
+const KIT_TIMEOUT_MS = 60_000
 const SECTIONS_STORE_KEY = 'openSections'
 const SETUP_HIDDEN_KEY = 'firstStepsHidden'
 const PROJECTS_ADDED_KEY = 'projectsAdded'
 const PROJECTS_HIDDEN_KEY = 'projectsHidden'
 const CLAUDE_LIMITS_KEY = 'claudeLimits'
-const USAGE_TIMEOUT_MS = 30_000
+const USAGE_TIMEOUT_MS = 60_000
 const USAGE_SCRIPT = 'scripts/daily-usage.mjs'
 const TREND_DAYS = 14
-/** The 14-day scan reads every transcript (~13 s), so it reruns at most this often. */
-const TREND_REFRESH_MS = 30 * 60_000
+/** The 14-day scan reads every transcript (up to two minutes on a busy machine): once a day, by one session. */
+const TREND_TIMEOUT_MS = 240_000
 
 const kitStatus = atom({ plugin: 'armada', key: 'kitStatus' } as const, null as KitStatus | null)
 const skills = atom({ plugin: 'armada', key: 'skills' } as const, null as SkillRow[] | null)
-const denetim = atom({ plugin: 'armada', key: 'denetim' } as const, null as DenetimView | null)
+const auditView = atom({ plugin: 'armada', key: 'audit' } as const, null as AuditView | null)
 const projects = atom({ plugin: 'armada', key: 'projects' } as const, [])
 const quotas = atom({ plugin: 'armada', key: 'quotas' } as const, [])
-const alerts = atom({ plugin: 'armada', key: 'alerts' } as const, { fren: false, five: false } as Alerts)
+const alerts = atom({ plugin: 'armada', key: 'alerts' } as const, { brake: false, five: false } as Alerts)
 const refreshedAt = atom({ plugin: 'armada', key: 'refreshedAt' } as const, 0)
+const isRefreshing = atom({ plugin: 'armada', key: 'isRefreshing' } as const, false)
+const auditMetrics = atom({ plugin: 'armada', key: 'auditMetrics' } as const, null as string | null)
 /** Hub sections shown open; all start closed and the choice is kept across sessions. */
 const openSections = atom({ plugin: 'armada', key: 'openSections' } as const, [] as string[])
 const openProjects = atom({ plugin: 'armada', key: 'openProjects' } as const, [] as string[])
@@ -116,11 +130,10 @@ const dailyUsage = atom({ plugin: 'armada', key: 'dailyUsage' } as const, null a
 const usageHistory = atom({ plugin: 'armada', key: 'usageHistory' } as const, null as UsageHistory | null)
 const openUsage = atom({ plugin: 'armada', key: 'openUsage' } as const, [] as string[])
 const suggestion = atom({ plugin: 'armada', key: 'suggestion' } as const, null as Suggestion | null)
-const contextHigh = atom({ plugin: 'armada', key: 'contextHigh' } as const, false)
 /** How many projects the effective list has (rows load later); set whenever the list is read. */
 const projectTotal = atom({ plugin: 'armada', key: 'projectTotal' } as const, 0)
 const projectAddOpen = atom({ plugin: 'armada', key: 'projectAddOpen' } as const, false)
-/** One line shown in the PROJELER card when the last add/remove was refused. */
+/** One line shown in the Projects section when the last add/remove was refused. */
 const projectError = atom({ plugin: 'armada', key: 'projectError' } as const, '')
 const setupSteps = atom({ plugin: 'armada', key: 'setupSteps' } as const, null as FirstStep[] | null)
 
@@ -160,12 +173,16 @@ const CODEX_LIVE_PS = [
 
 async function git($: Api, root: string, args: string[]) {
   const res = await $.process.run(['git', '-C', root, ...args], { timeoutMs: 10_000 })
-  if (res.exitCode !== 0) throw new Error(clip(res.stderr || `git ${args[0]} çıkış ${res.exitCode}`, 80))
+  if (res.exitCode !== 0) throw new Error(clip(res.stderr || `git ${args[0]} exit ${res.exitCode}`, 80))
   return res.stdout
 }
 
+async function loadNote($: Api, id: string): Promise<Note | null> {
+  return ((await $.store.get(noteKey(id))) as Note | undefined) ?? null
+}
+
 async function loadProject($: Api, p: Project): Promise<ProjectRow> {
-  const note = ((await $.store.get(noteKey(p.id))) as Note | undefined) ?? null
+  const note = await loadNote($, p.id)
   const base = { id: p.id, name: p.name, note }
   try {
     const [status, log] = await Promise.all([
@@ -229,13 +246,13 @@ async function codexRolloutQuota($: Api): Promise<QuotaRow> {
   try {
     let dir: string | null = await codexSessionsDir($)
     for (let depth = 0; depth < 3 && dir; depth += 1) dir = await newestDir($, dir)
-    if (!dir) return missing('oturum dosyası yok')
+    if (!dir) return missing('no session file')
     const files = (await $.fs.list(dir))
       .filter(e => e.kind === 'file' && e.name.startsWith('rollout-') && e.name.endsWith('.jsonl'))
       .sort((a, b) => b.mtimeMs - a.mtimeMs)
-    if (!files[0]) return missing('oturum dosyası yok')
+    if (!files[0]) return missing('no session file')
     const res = await powershell($, CODEX_TAIL_PS(`${dir}/${files[0].name}`))
-    return parseCodexLine(res.stdout.trim()) ?? missing('son oturumda kota satırı yok')
+    return parseCodexLine(res.stdout.trim()) ?? missing('no quota line in the last session')
   } catch (err) {
     return missing(clip(err instanceof Error ? err.message : String(err), 60))
   }
@@ -253,18 +270,11 @@ async function loadDailyUsage($: Api, now: number): Promise<DailyUsage | null> {
   }
 }
 
-/** Per-day totals for the sparkline; runs beside refresh() so the slow scan never holds the hub. */
-async function refreshTrend($: Api, now: number) {
-  const last = await read($, usageHistory)
-  if (last && now - last.at < TREND_REFRESH_MS) return
+/** Per-day totals for the sparkline; null when node or the scan failed. */
+async function loadTrend($: Api): Promise<DaySpend[] | null> {
   const root = $.plugin.root.replace(/[\\/]\.claude-plugin[\\/]?$/, '')
-  try {
-    const res = await $.process.run(['node', joinPath(root, USAGE_SCRIPT), '--days', String(TREND_DAYS)], { timeoutMs: USAGE_TIMEOUT_MS })
-    const days = res.exitCode === 0 ? parseDailySeries(res.stdout) : null
-    if (days) await update($, usageHistory, () => ({ days, at: now }))
-  } catch {
-    // keep the last series; the next refresh retries
-  }
+  const res = await run($, ['node', joinPath(root, USAGE_SCRIPT), '--days', String(TREND_DAYS)], TREND_TIMEOUT_MS)
+  return res.ok ? parseDailySeries(res.out) : null
 }
 
 async function loadLayer($: Api): Promise<ProjectLayer> {
@@ -285,7 +295,7 @@ async function saveLayer($: Api, layer: ProjectLayer): Promise<void> {
   await $.store.set(PROJECTS_HIDDEN_KEY, [...layer.hidden])
 }
 
-/** "+ Proje ekle" submit: validates, stores in the panel layer, refreshes the card. The refusal is one line in the card. */
+/** "+ Add project" submit: validates, stores in the panel layer, refreshes the card. The refusal is one line in the card. */
 async function addProject($: Api, optionEntries: readonly string[], text: string): Promise<void> {
   const parsed = parseProjectInput(text)
   if ('error' in parsed) return void (await update($, projectError, () => parsed.error))
@@ -293,23 +303,24 @@ async function addProject($: Api, optionEntries: readonly string[], text: string
   const layer = await loadLayer($)
   const current = effectiveProjects(optionEntries, layer)
   if (current.some(p => p.id === project.id)) {
-    return void (await update($, projectError, () => `“${project.name}” zaten listede`))
+    return void (await update($, projectError, () => `“${project.name}” is already listed`))
   }
   // A hidden option project comes back with its own path (shortcut: the typed path is ignored then).
   const isHiddenOption = layer.hidden.includes(project.id) && parseProjects(optionEntries).some(o => o.id === project.id)
   if (!isHiddenOption && !(await fileExists($, project.root))) {
-    return void (await update($, projectError, () => `Yol yok: ${project.root}`))
+    return void (await update($, projectError, () => `Path not found: ${project.root}`))
   }
   await saveLayer($, addToLayer(layer, optionEntries, project))
   await update($, projectError, () => '')
   await update($, projectAddOpen, () => false)
-  await refreshActive($, optionEntries)
+  // Forced: a read already under way still has the old list.
+  await refreshProjects($, optionEntries, true)
 }
 
-/** "çıkar": asks first, then drops/hides the project from the panel only; nothing on disk or in settings changes. */
+/** "remove": asks first, then drops/hides the project from the panel only; nothing on disk or in settings changes. */
 async function removeProject($: Api, optionEntries: readonly string[], id: string, name: string): Promise<void> {
-  const answer = await $.ui.ask(`“${name}” panelden çıkarılsın mı? Diskten ve ayarlardan hiçbir şey silinmez.`, ['Çıkar', 'Vazgeç'])
-  if (answer !== 'Çıkar') return
+  const answer = await $.ui.ask(`Remove “${name}” from the panel? Nothing is deleted from disk or settings.`, ['Remove', 'Cancel'])
+  if (answer !== 'Remove') return
   await saveLayer($, removeFromLayer(await loadLayer($), optionEntries, id))
   await update($, projectError, () => '')
   const left = (await read($, projects)).filter(r => r.id !== id)
@@ -317,48 +328,129 @@ async function removeProject($: Api, optionEntries: readonly string[], id: strin
   await update($, projectTotal, () => left.length)
 }
 
-async function refreshActive($: Api, optionEntries: readonly string[]): Promise<void> {
-  await refresh($, await activeList($, optionEntries))
-}
-
 async function closeAdd($: Api): Promise<void> {
   await update($, projectAddOpen, () => false)
   await update($, projectError, () => '')
 }
 
-async function refresh($: Api, list: readonly Project[]) {
-  await update($, projectTotal, () => list.length)
+const QUOTA_ORDER = ['Claude', 'Codex', 'Antigravity']
+/** Shown as is: Antigravity keeps no quota on this machine. */
+const ANTIGRAVITY: QuotaRow = { provider: 'Antigravity', windows: [], asOf: null, missing: 'no local quota source yet' }
+
+async function putQuota($: Api, row: QuotaRow): Promise<void> {
+  await update($, quotas, rows => [...rows.filter(r => r.provider !== row.provider), row]
+    .sort((a, b) => QUOTA_ORDER.indexOf(a.provider) - QUOTA_ORDER.indexOf(b.provider)))
+}
+
+/** The Claude numbers this session last saw; null until the first look after a (re)load. */
+let seenLimits: string | null = null
+
+/**
+ * Claude quota + threshold toasts: no process, cheap enough for every session's timer. `isAnswered` = an answer
+ * just came, so this session's numbers are the newest. Otherwise an idle session keeps repeating its last
+ * answer's numbers, and what any session stored since then wins.
+ */
+async function refreshClaude($: Api, isAnswered = false): Promise<void> {
+  const limits: readonly ClaudeLimit[] = (await $.session.usage().catch(() => null))?.rateLimits ?? []
   const now = await $.clock.now()
-  void refreshTrend($, now)
-  const [rows, usage, codex, spent] = await Promise.all([
-    Promise.all(list.map(p => loadProject($, p))),
-    $.session.usage().catch(() => null),
-    codexQuota($),
-    loadDailyUsage($, now),
-  ])
-  const claude = await claudeRow($, usage?.rateLimits ?? [], now)
-  const antigravity: QuotaRow = {
-    provider: 'Antigravity',
-    windows: [],
-    asOf: null,
-    missing: 'yerel kota kaynağı yok (faz 2)',
-  }
-  await update($, projects, () => rows)
-  await update($, quotas, () => [claude, codex, antigravity])
+  const text = JSON.stringify(limits)
+  const isNews = isAnswered || (seenLimits !== null && text !== seenLimits)
+  seenLimits = text
+  await putQuota($, await claudeRow($, limits, now, isNews))
   await notifyThresholds($)
-  await update($, refreshedAt, () => now)
-  if (spent) await update($, dailyUsage, () => spent)
+}
+
+const codexSource = ($: Api): Source<QuotaRow> => ({
+  key: 'codex',
+  isFresh: (e, now) => isYoung(e.at, now, CODEX_FRESH_MS),
+  load: () => codexQuota($),
+  show: row => putQuota($, row),
+})
+
+async function refreshCodex($: Api, isForced = false): Promise<number> {
+  return refreshCached($, codexSource($), isForced)
+}
+
+type ProjectsRead = { readonly signature: string; readonly rows: ProjectRow[] }
+
+/** Notes live in the store and the list may have changed meanwhile: both are read again before cached rows are drawn. */
+async function showProjects($: Api, optionEntries: readonly string[], rows: readonly ProjectRow[]): Promise<void> {
+  const ids = new Set((await activeList($, optionEntries)).map(p => p.id))
+  const live = await Promise.all(rows.filter(r => ids.has(r.id)).map(async r => ({ ...r, note: await loadNote($, r.id) })))
+  await update($, projects, () => live)
+}
+
+async function refreshProjects($: Api, optionEntries: readonly string[], isForced = false): Promise<number> {
+  const list = await activeList($, optionEntries)
+  const signature = list.map(p => `${p.id}=${p.root}`).join('|')
+  await update($, projectTotal, () => list.length)
+  return refreshCached<ProjectsRead>($, {
+    key: 'projects',
+    canShow: v => v.signature === signature,
+    isFresh: (e, now) => isYoung(e.at, now, PROJECTS_FRESH_MS),
+    load: async () => ({ signature, rows: await Promise.all(list.map(p => loadProject($, p))) }),
+    show: v => showProjects($, optionEntries, v.rows),
+  }, isForced)
+}
+
+async function refreshUsage($: Api, isForced = false): Promise<number> {
+  const now = await $.clock.now()
+  const today = dayKey(now)
+  // Left from yesterday: "today" must not show it.
+  await update($, dailyUsage, u => (u && u.date !== today ? null : u))
+  return refreshCached<DailyUsage>($, {
+    key: 'usage',
+    canShow: v => v.date === today,
+    isFresh: (e, at) => isYoung(e.at, at, USAGE_FRESH_MS),
+    load: () => loadDailyUsage($, now),
+    show: v => update($, dailyUsage, () => v).then(() => undefined),
+  }, isForced)
+}
+
+/** Fresh once its last day is today; today's own bar comes from the daily spend (lib withToday). */
+async function refreshTrend($: Api): Promise<number> {
+  return refreshCached<DaySpend[]>($, {
+    key: 'trend',
+    leaseMs: TREND_TIMEOUT_MS,
+    isFresh: (e, now) => e.value[e.value.length - 1]?.date === dayKey(now),
+    load: () => loadTrend($),
+    show: async days => { await update($, usageHistory, () => ({ days })) },
+  })
+}
+
+/** Hub open, tick while open, or ↻ (`isForced`): each source draws its last shared value at once and its new one when it lands. */
+async function refreshHub($: Api, optionEntries: readonly string[], isForced = false): Promise<void> {
+  await update($, isRefreshing, () => true)
+  await putQuota($, ANTIGRAVITY)
+  // Up to two minutes once a day: nothing waits for it.
+  void refreshTrend($).catch(() => undefined)
+  const [usageAt, projectsAt] = await Promise.allSettled([
+    refreshUsage($, isForced), refreshProjects($, optionEntries, isForced),
+    refreshClaude($), refreshCodex($, isForced), refreshKit($, isForced), refreshAuditMetrics($),
+  ])
+  const ats = [usageAt, projectsAt].map(r => (r.status === 'fulfilled' ? r.value : 0)).filter(at => at > 0)
+  const now = await $.clock.now()
+  await update($, refreshedAt, () => (ats.length ? Math.min(...ats) : now))
+  await update($, isRefreshing, () => false)
+}
+
+async function isHubUp($: Api): Promise<boolean> {
+  return $.ui.panes().then(ps => ps.some(p => p.id === PANE && p.isPlaced), () => false)
+}
+
+/** Every session's timer. Hub closed: tempo flag and Claude thresholds only, no process. */
+async function tick($: Api, optionEntries: readonly string[]): Promise<void> {
+  await syncTempo($)
+  if (await isHubUp($)) await refreshHub($, optionEntries)
+  else await refreshClaude($)
 }
 
 const LIVE_QUOTAS = new Set(['Claude', 'Codex'])
 
 /** ↻ on one quota row: re-reads only that provider, the rest of the hub stays as it is. */
 async function refreshQuota($: Api, provider: string) {
-  const row = provider === 'Codex'
-    ? await codexQuota($)
-    : await claudeRow($, (await $.session.usage().catch(() => null))?.rateLimits ?? [], await $.clock.now())
-  await update($, quotas, rows => rows.map(r => (r.provider === row.provider ? row : r)))
-  await notifyThresholds($)
+  if (provider === 'Codex') await refreshCodex($, true)
+  else await refreshClaude($)
 }
 
 /** Toasts each threshold once per crossing: the last seen state lives in an atom, so a refresh above it stays quiet. */
@@ -370,28 +462,30 @@ async function notifyThresholds($: Api) {
 }
 
 /** Live limits are cached; a new session shows the last ones (with their age) until its first answer. */
-async function claudeRow($: Api, limits: readonly ClaudeLimit[], now: number): Promise<QuotaRow> {
-  if (limits.length > 0) {
+async function claudeRow($: Api, limits: readonly ClaudeLimit[], now: number, isNews: boolean): Promise<QuotaRow> {
+  const cached = (await $.store.get(CLAUDE_LIMITS_KEY)) as CachedLimits | undefined
+  if (limits.length > 0 && (isNews || !cached)) {
     await $.store.set(CLAUDE_LIMITS_KEY, { limits: [...limits], at: now })
     return claudeQuota(limits, now)
   }
-  const cached = (await $.store.get(CLAUDE_LIMITS_KEY)) as CachedLimits | undefined
   const live = cached ? liveLimits(cached.limits, now) : []
   return cached && live.length > 0 ? claudeQuota(live, now, cached.at) : claudeQuota([], now)
 }
 
-async function openPane($: Api) {
+/** Seats the pane, then fills it: the last shared values show at once. */
+async function openPane($: Api, optionEntries: readonly string[]) {
   const opened = await $.ui.open({ id: PANE, title: TITLE })
   // Unasked opens may wait undrawn (isPlaced false): the toggle must not read that as "up".
   await update($, hubOpen, () => opened.isPlaced)
+  void refreshHub($, optionEntries).catch(() => undefined)
   return opened
 }
 
 /** Close only a pane that is actually drawn; an open-but-undrawn one is opened again (asked = placed). */
-async function toggleHub($: Api): Promise<void> {
+async function toggleHub($: Api, optionEntries: readonly string[]): Promise<void> {
   const pane = (await $.ui.panes()).find(p => p.id === PANE)
   if (pane?.isPlaced) await $.ui.close({ id: PANE })
-  else await openPane($)
+  else await openPane($, optionEntries)
 }
 
 async function syncTempo($: Api): Promise<void> {
@@ -414,7 +508,6 @@ async function toggleTempo($: Api): Promise<boolean> {
 // --- Habits -> suggestions (rules in habits.ts). One store record per session, so parallel sessions never race.
 const SUGGESTION_DAY_KEY = 'brief:seen'
 const SNOOZE_KEY = 'snooze'
-const PREFS_KEY = 'prefs'
 const habitKey = (id: string) => `${HABIT_PREFIX}s:${id}`
 
 async function trackHabit($: Api, fn: (h: SessionHabit) => SessionHabit): Promise<void> {
@@ -435,12 +528,11 @@ async function loadHabits($: Api, now: number): Promise<SessionHabit[]> {
   return all.map(x => x.h).filter(isLive)
 }
 
-const loadPrefs = async ($: Api) => parsePrefs(await $.store.get(PREFS_KEY))
 const loadSnoozes = async ($: Api) => ((await $.store.get(SNOOZE_KEY)) ?? {}) as Snoozes
 
 async function ruleInput($: Api) {
   const now = await $.clock.now()
-  return { habits: await loadHabits($, now), now, prefs: await loadPrefs($), tempo: weeklyTempo(await read($, quotas), now, await read($, tempoOff)) }
+  return { habits: await loadHabits($, now), now, tempo: weeklyTempo(await read($, quotas), now, await read($, tempoOff)) }
 }
 
 async function pickToday($: Api): Promise<void> {
@@ -448,10 +540,9 @@ async function pickToday($: Api): Promise<void> {
   await update($, suggestion, () => picked)
 }
 
-/** Uygula or Geç: either way the rule stays quiet for 14 days. */
-async function settle($: Api, s: Suggestion, how: 'gec' | 'uygula'): Promise<void> {
-  if (how === 'uygula' && s.apply.kind === 'fill') await $.prompt.fill({ text: s.apply.text, mode: 'replace' })
-  if (how === 'uygula' && s.apply.kind === 'pref') await $.store.set(PREFS_KEY, { ...(await loadPrefs($)), [s.apply.key]: s.apply.value })
+/** Apply or Skip: either way the rule stays quiet for 14 days. */
+async function settle($: Api, s: Suggestion, how: 'skip' | 'apply'): Promise<void> {
+  if (how === 'apply') await $.prompt.fill({ text: s.fill, mode: 'replace' })
   await $.store.set(SNOOZE_KEY, snoozeFor(await loadSnoozes($), s.id, await $.clock.now(), how))
   await update($, suggestion, () => null)
 }
@@ -460,10 +551,17 @@ async function trackTurn($: Api): Promise<void> {
   const [usage, turns, model] = await Promise.all([$.session.usage(), $.session.turns(), $.session.model()])
   const tokens = usage.context.tokens ?? 0
   await trackHabit($, h => withTurn(h, turns, tokens, model))
-  if ((await loadPrefs($)).contextWarn) await update($, contextHigh, () => tokens > BIG_SESSION_TOKENS)
 }
 
-// --- Project memory IO (docs/DEVIR + KARARLAR + KANONIK). Opt-in: only repos that have the files.
+/** K1/K2 line for the open Audit section: reads every habit record, so it is computed here and not while drawing. */
+async function refreshAuditMetrics($: Api): Promise<void> {
+  if (!(await read($, openSections)).includes('audit')) return
+  const now = await $.clock.now()
+  const line = sessionMetricsLine(await loadHabits($, now), now)
+  await update($, auditMetrics, () => line)
+}
+
+// --- Project memory IO (docs/HANDOFF + DECISIONS + CANONICAL). Opt-in: only repos that have the files.
 
 function gitRun($: Api, root: string, args: string[]): Promise<RunResult> {
   return run($, ['git', '-C', root, ...args], GIT_TIMEOUT_MS)
@@ -477,8 +575,8 @@ async function repoRoot($: Api, cwd: string): Promise<string | null> {
 const baseName = (rel: string) => rel.slice(rel.lastIndexOf('/') + 1)
 
 /**
- * Root of an opted-in repo (has docs/DEVIR.md or docs/KARARLAR.md), else null.
- * Names compared exactly: Windows `exists` would let an unrelated docs/kararlar.md opt a repo in.
+ * Root of an opted-in repo (has docs/HANDOFF.md or docs/DECISIONS.md), else null.
+ * Names compared exactly: Windows `exists` would let an unrelated docs/decisions.md opt a repo in.
  */
 async function memoryRoot($: Api, cwd: string): Promise<string | null> {
   const root = await repoRoot($, cwd)
@@ -488,7 +586,7 @@ async function memoryRoot($: Api, cwd: string): Promise<string | null> {
 async function hasMemoryDocs($: Api, dir: string): Promise<boolean> {
   try {
     const names = new Set((await $.fs.list(joinPath(dir, 'docs'))).map(f => f.name))
-    return [DOCS.devir, DOCS.kararlar].some(rel => names.has(baseName(rel)))
+    return [DOCS.handoff, DOCS.decisions].some(rel => names.has(baseName(rel)))
   } catch {
     return false
   }
@@ -534,39 +632,39 @@ async function loadMemory($: Api, cwd: string): Promise<string | null> {
   const root = await memoryRoot($, cwd)
   if (!root) return null
   const auto = await autoBlockPath($, root)
-  const [curated, autoBlock, kararlar, kanonik] = await Promise.all([
-    readText($, joinPath(root, DOCS.devir)),
+  const [curated, autoBlock, decisions, canonical] = await Promise.all([
+    readText($, joinPath(root, DOCS.handoff)),
     auto ? readText($, auto) : Promise.resolve(null),
-    readText($, joinPath(root, DOCS.kararlar)),
-    readText($, joinPath(root, DOCS.kanonik)),
+    readText($, joinPath(root, DOCS.decisions)),
+    readText($, joinPath(root, DOCS.canonical)),
   ])
-  const meta = curated ? parseDevirMeta(curated) : null
-  const devir = withAutoBlock(curated, autoBlock)
+  const meta = curated ? parseHandoffMeta(curated) : null
+  const handoff = withAutoBlock(curated, autoBlock)
   const [since, issues, now] = await Promise.all([
     commitsSince($, root, meta?.commit ?? ''),
     openIssues($, root),
     $.clock.now(),
   ])
-  return buildMemoryContext({ now, devir, commitsSinceDevir: since, kararlar, kanonik, issues })
+  return buildMemoryContext({ now, handoff, commitsSinceHandoff: since, decisions, canonical, issues })
 }
 
-type DevirResult =
+type HandoffResult =
   | { ok: true; summary: string; path: string }
   | { ok: false; reason: string; isEmpty?: boolean }
 
-/** /devir: haiku rewrites the curated DEVIR.md; git facts come from git, not the model. */
-async function writeDevir($: Api, cwd: string, transcript: string): Promise<DevirResult> {
-  if (!(await repoRoot($, cwd))) return { ok: false, reason: 'git deposu değil' }
+/** /handoff: haiku rewrites the curated HANDOFF.md; git facts come from git, not the model. */
+async function writeHandoff($: Api, cwd: string, transcript: string): Promise<HandoffResult> {
+  if (!(await repoRoot($, cwd))) return { ok: false, reason: 'not a git repo' }
   const root = await memoryRoot($, cwd)
-  if (!root) return { ok: false, reason: `${DOCS.devir} yok (kurmak için: /kur <yön>)` }
-  const path = joinPath(root, DOCS.devir)
+  if (!root) return { ok: false, reason: `no ${DOCS.handoff} (to set it up: /init-memory <direction>)` }
+  const path = joinPath(root, DOCS.handoff)
   const previous = await readText($, path)
-  const res = await $.model.complete({ model: 'haiku', system: DEVIR_SYSTEM, prompt: devirPrompt(previous, transcript) })
-  if (!res.isAnswered || !res.text.trim()) return { ok: false, reason: 'özet alınamadı' }
-  if (isEmptyDevir(res.text)) return { ok: false, reason: 'oturumda devredilecek iş yok', isEmpty: true }
+  const res = await $.model.complete({ model: 'haiku', system: HANDOFF_SYSTEM, prompt: handoffPrompt(previous, transcript) })
+  if (!res.isAnswered || !res.text.trim()) return { ok: false, reason: 'no summary came back' }
+  if (isEmptyHandoff(res.text)) return { ok: false, reason: 'this session has no work to hand over', isEmpty: true }
   const [facts, at] = await Promise.all([gitFacts($, root), $.clock.now()])
-  await $.fs.write(path, renderDevirDoc({ at, author: 'haiku', summary: res.text, git: facts }))
-  return { ok: true, summary: res.text.trim(), path: DOCS.devir }
+  await $.fs.write(path, renderHandoffDoc({ at, author: 'haiku', summary: res.text, git: facts }))
+  return { ok: true, summary: res.text.trim(), path: DOCS.handoff }
 }
 
 /**
@@ -578,6 +676,20 @@ async function autoBlockPath($: Api, root: string): Promise<string | null> {
   return res.ok && res.out ? joinPath(res.out, AUTO_FILE) : null
 }
 
+const AUTO_WRITE_TRIES = 3
+
+/** Parallel sessions share the sidecar: write only over the text this block was merged into, else read again and merge again. */
+async function mergeAutoBlock($: Api, path: string, block: string, session: string): Promise<void> {
+  for (let i = 0; i < AUTO_WRITE_TRIES; i += 1) {
+    // Version before text: a write between the two is then a miss, never a lost block.
+    const version = (await $.fs.exists(path)) ? (await $.fs.stat(path)).version : 0
+    const previous = version === 0 ? null : await readText($, path)
+    if (version === undefined || (version !== 0 && previous === null)) throw new Error(`could not read: ${path}`)
+    if ((await $.fs.write(path, appendAutoBlock(previous, block, session), { ifVersion: version })).isSet) return
+  }
+  throw new Error(`could not write after ${AUTO_WRITE_TRIES} tries, other sessions are writing: ${path}`)
+}
+
 /** session.end / session.compact: mechanical block, no model call (end is time-bounded). */
 async function writeAutoBlock($: Api, reason: string, prompts: readonly string[]): Promise<void> {
   if (prompts.length === 0) return
@@ -585,21 +697,22 @@ async function writeAutoBlock($: Api, reason: string, prompts: readonly string[]
   if (!root) return
   const auto = await autoBlockPath($, root)
   if (!auto) return
-  const devirPath = joinPath(root, DOCS.devir)
-  const [devir, previous, facts, at, session] = await Promise.all([
-    readText($, devirPath), readText($, auto), gitFacts($, root), $.clock.now(), $.session.id(),
+  const handoffPath = joinPath(root, DOCS.handoff)
+  const [handoff, facts, at, session] = await Promise.all([
+    readText($, handoffPath), gitFacts($, root), $.clock.now(), $.session.id(),
   ])
   const block = renderAutoBlock({ at, reason, prompts: [...prompts], head: facts.head, dirty: facts.dirty, session })
-  await $.fs.write(auto, appendAutoBlock(previous, block, session))
-  // Older kit versions wrote the block into DEVIR.md; take it out before it gets committed.
-  if (devir && hasAutoBlock(devir)) await $.fs.write(devirPath, stripAutoBlock(devir))
+  await mergeAutoBlock($, auto, block, session)
+  // Older kit versions wrote the block into HANDOFF.md; take it out before it gets committed.
+  if (handoff && hasAutoBlock(handoff)) await $.fs.write(handoffPath, stripAutoBlock(handoff))
 }
 
 async function saveAutoBlock($: Api, reason: string, prompts: readonly string[]): Promise<void> {
   try {
     await writeAutoBlock($, reason, prompts)
-  } catch {
-    // A failed safety-net write must never break compaction or exit.
+  } catch (err) {
+    // A failed safety-net write must never break compaction or exit; it is still said.
+    $.ui.log(`armada: could not write the automatic handoff block (${reason}): ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -608,8 +721,8 @@ async function saveNote($: Api, id: string, note: Note) {
   await update($, projects, list => list.map(r => (r.id === id ? { ...r, note } : r)))
 }
 
-/** One-line card note from the DEVIR summary headings. */
-const noteFromDevir = (summary: string): string =>
+/** One-line card note from the HANDOFF summary headings. */
+const noteFromHandoff = (summary: string): string =>
   clip(summary.replace(/^##\s*/gm, '').replace(/\s*\n+\s*/g, ' · '), NOTE_CHARS)
 
 /** The slash commands loaded now, with their descriptions; the previous list when the call fails. */
@@ -623,28 +736,55 @@ async function setSection($: Api, id: string, open: (was: boolean) => boolean): 
     return open(cur.includes(id)) ? [...rest, id] : rest
   })
   await $.store.set(SECTIONS_STORE_KEY, ids)
+  if (id === 'audit') await refreshAuditMetrics($)
 }
 
-/** Header kit version as a chip: green when installed matches the kit, amber when ⬆ Kiti güncelle is due. */
+/** Header kit version as a chip: green when installed matches the kit, amber when Update kit is due. */
 const versionChip = (el: Parameters<typeof chip>[0], kit: KitStatus | null) => {
   const label = kitVersionLabel(kit)
   return label ? chip(el, label, isKitBehind(kit) ? 'warning' : 'success') : null
 }
 
-/** Kit drift/staleness (zero tokens): armada-kit.json names the kit, install.ps1 -Check -Json reports. Silent on any error. */
-async function kitCheck($: Api): Promise<void> {
+type KitScan = { readonly stamp: string; readonly status: KitStatus }
+
+/**
+ * Kit card (zero tokens). The version comes from two small files and shows at once; drift comes later from
+ * install.ps1 -Check, a slow PowerShell scan whose failure leaves the version alone. Never throws.
+ */
+async function refreshKit($: Api, isForced = false): Promise<void> {
   try {
-    const state = await readKitState($)
+    const state = await showKitVersion($)
     void skillsCheck($, state)
     if (!state) return
-    const status = parseKitCheck((await runInstall($, state.kitPath, ['-Check', '-Json'])).stdout)
-    if (status) await update($, kitStatus, () => ({ ...status, installed: state.installed }))
+    // Another install since the scan (also one run in the person's own terminal) makes it worthless.
+    const stamp = [state.version, state.installed, state.installedAt].join('|')
+    await refreshCached<KitScan>($, {
+      key: 'kit',
+      canShow: v => v.stamp === stamp,
+      isFresh: (e, now) => isYoung(e.at, now, KIT_FRESH_MS),
+      load: async () => {
+        const status = parseKitCheck((await runInstall($, state.kitPath, ['-Check', '-Json'])).stdout)
+        return status && { stamp, status: { ...status, version: state.version || status.version, installed: state.installed } }
+      },
+      show: async v => { await update($, kitStatus, () => v.status) },
+    }, isForced)
   } catch {
     // never disturb the session
   }
 }
 
-type KitState = { readonly kitPath: string; readonly installed: string }
+/** Installed and kit version for the header, keeping what an earlier scan found. */
+async function showKitVersion($: Api): Promise<KitState | null> {
+  const state = await readKitState($)
+  if (state) {
+    const { version, installed } = state
+    await update($, kitStatus, cur => ({ ...(cur ?? { drift: null, review: null, parts: NO_PARTS }), version, installed }))
+  }
+  return state
+}
+
+/** `installed` = what install.ps1 last wrote to the config dir, `version` = what the kit folder holds now ('' when unreadable). */
+type KitState = { readonly kitPath: string; readonly installed: string; readonly installedAt: string; readonly version: string }
 
 /** Skill folder names under `dir`; a symlinked skill lists as `other`, so anything but a file counts. */
 const skillDirs = async ($: Api, dir: string): Promise<string[]> =>
@@ -658,7 +798,7 @@ async function skillsCheck($: Api, state: KitState | null): Promise<void> {
       skillDirs($, joinPath(await $.session.cwd(), '.claude/skills')),
     ])
     const kit = state
-      ? kitSkillNames(await skillDirs($, joinPath(state.kitPath, 'skills')), JSON.parse((await readText($, joinPath(state.kitPath, 'manifest.json'))) || '{}'))
+      ? kitSkillNames(await skillDirs($, joinPath(state.kitPath, 'skills')), parseObject(await readText($, joinPath(state.kitPath, 'manifest.json'))))
       : null
     await update($, skills, () => classifySkills(user, project, kit))
   } catch {
@@ -666,15 +806,27 @@ async function skillsCheck($: Api, state: KitState | null): Promise<void> {
   }
 }
 
-/** armada-kit.json in the config dir: where the kit is and which version was installed; null when absent. */
+/** armada-kit.json in the config dir (where the kit is, what was installed) + the kit's own manifest version; null without a kit. */
 async function readKitState($: Api): Promise<KitState | null> {
   const dir = await configDir($)
   if (!dir) return null
   const raw = await readText($, joinPath(dir, 'armada-kit.json'))
   if (!raw) return null
-  const state = JSON.parse(raw) as { kitPath?: unknown; version?: unknown }
+  const state = parseObject(raw)
   if (typeof state.kitPath !== 'string' || !state.kitPath) return null
-  return { kitPath: state.kitPath, installed: typeof state.version === 'string' ? state.version : '' }
+  const manifest = parseObject(await readText($, joinPath(state.kitPath, 'manifest.json')))
+  const text = (v: unknown) => (typeof v === 'string' ? v : '')
+  return { kitPath: state.kitPath, installed: text(state.version), installedAt: text(state.installedAt), version: text(manifest.version) }
+}
+
+/** JSON text as an object; {} for a missing, half-written or foreign file (a BOM is fine). */
+const parseObject = (raw: string | null): Record<string, unknown> => {
+  try {
+    const v: unknown = JSON.parse((raw ?? '').replace(/^\uFEFF/, ''))
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
 }
 
 const runInstall = async ($: Api, kitPath: string, args: readonly string[], timeoutMs = KIT_TIMEOUT_MS) =>
@@ -683,13 +835,13 @@ const runInstall = async ($: Api, kitPath: string, args: readonly string[], time
     { timeoutMs },
   )
 
-const KIT_SYNC_FAILED = 'Kit eşitlenemedi · install.ps1 -Sync çıktısına bak'
-const KIT_BUSY = 'Kit işlemi sürüyor · bitince yeniden dene'
+const KIT_SYNC_FAILED = 'Kit sync failed · see the output of install.ps1 -Sync'
+const KIT_BUSY = 'The kit is busy · try again when it is done'
 const DIRTY_FILES_SHOWN = 5
-/** One flag for ⇄ Eşitle and ⬆ Kiti güncelle: both write the kit and the config dir. */
+/** One flag for Sync and Update kit: both write the kit and the config dir. */
 let isKitBusy = false
 
-/** ⇄ Eşitle: install.ps1 -Sync copies one-sided changes both ways, then the kit is checked again. */
+/** Sync: install.ps1 -Sync copies one-sided changes both ways, then the kit is checked again. */
 async function syncKit($: Api): Promise<void> {
   if (isKitBusy) {
     await $.ui.toast(KIT_BUSY)
@@ -705,14 +857,14 @@ async function syncKit($: Api): Promise<void> {
   } finally {
     isKitBusy = false
   }
-  await kitCheck($)
+  await refreshKit($, true)
 }
 
 const KIT_UPDATE_TIMEOUT_MS = 180_000
 const KIT_PULL_TIMEOUT_MS = 60_000
-const KIT_UPDATE_FAILED = 'Kit güncellenemedi · install.ps1 çıktısına bak'
+const KIT_UPDATE_FAILED = 'Kit update failed · see the output of install.ps1'
 
-/** ⬆ Kiti güncelle: git pull --ff-only in the kit, then a full install (profile kept, research tools skipped). */
+/** Update kit: git pull --ff-only in the kit, then a full install (profile kept, research tools skipped). */
 async function updateKit($: Api): Promise<void> {
   if (isKitBusy) {
     await $.ui.toast(KIT_BUSY)
@@ -722,39 +874,39 @@ async function updateKit($: Api): Promise<void> {
   try {
     const state = await readKitState($)
     if (!state) {
-      await $.ui.toast('Kit bulunamadı · önce install.ps1 çalıştır')
+      await $.ui.toast('Kit not found · run install.ps1 first')
       return
     }
     // A pull over local edits can fail half-way or mix them in; ask for a commit first.
     const status = await run($, ['git', '-C', state.kitPath, 'status', '--porcelain'], GIT_TIMEOUT_MS)
     if (!status.ok) {
-      await $.ui.toast(`Kit durumu okunamadı · ${clip(status.err || status.out, 120)}`)
+      await $.ui.toast(`Could not read the kit status · ${clip(status.err || status.out, 120)}`)
       return
     }
     // run() trims, so the first porcelain line may have lost its leading space.
     const dirty = status.out.split(/\r?\n/).filter(Boolean).map(l => l.replace(/^\s*\S+\s+/, ''))
     if (dirty.length) {
       const more = dirty.length > DIRTY_FILES_SHOWN ? ` +${dirty.length - DIRTY_FILES_SHOWN}` : ''
-      await $.ui.toast(`Kitte commit'lenmemiş değişiklik var, önce commit et: ${dirty.slice(0, DIRTY_FILES_SHOWN).join(', ')}${more}`)
+      await $.ui.toast(`The kit has uncommitted changes, commit first: ${dirty.slice(0, DIRTY_FILES_SHOWN).join(', ')}${more}`)
       return
     }
-    await $.ui.toast('Kit güncelleniyor…')
+    await $.ui.toast('Updating the kit…')
     const pull = await $.process.run(['git', '-C', state.kitPath, 'pull', '--ff-only'], { timeoutMs: KIT_PULL_TIMEOUT_MS })
     if (pull.exitCode !== 0) {
-      await $.ui.toast(`Kit çekilemedi · ${clip(pull.stderr.trim() || pull.stdout.trim(), 120)}`)
+      await $.ui.toast(`Could not pull the kit · ${clip(pull.stderr.trim() || pull.stdout.trim(), 120)}`)
       return
     }
     const install = await runInstall($, state.kitPath, ['-SkipResearch'], KIT_UPDATE_TIMEOUT_MS)
-    await $.ui.toast(install.exitCode === 0 ? 'Kit güncellendi · değişiklikler yeni oturumda' : KIT_UPDATE_FAILED)
+    await $.ui.toast(install.exitCode === 0 ? 'Kit updated · changes apply in a new session' : KIT_UPDATE_FAILED)
   } catch {
     await $.ui.toast(KIT_UPDATE_FAILED)
   } finally {
     isKitBusy = false
   }
-  await kitCheck($)
+  await refreshKit($, true)
 }
 
-/** First-steps band for a folder not fully set up (zero tokens); "Gizle" hides it for that folder for good. */
+/** First-steps band for a folder not fully set up (zero tokens); "Hide" hides it for that folder for good. */
 async function checkSetup($: Api, list: readonly Project[]): Promise<void> {
   const cwd = await $.session.cwd()
   const hidden = ((await $.store.get(SETUP_HIDDEN_KEY)) as string[] | undefined) ?? []
@@ -781,13 +933,40 @@ async function hideSetup($: Api): Promise<void> {
   await update($, setupSteps, () => null)
 }
 
-/** Denetim: önce kayıtlı raporu panele koyar, kit drift'i ölçülünce bekleyen dönemleri yazar. Sessiz. */
+/** Audit: puts the saved report in the panel first, then, if a period is pending (once a day), measures the kit state and writes. Quiet. */
 async function auditOnStart($: Api, list: ReturnType<typeof parseProjects>): Promise<void> {
-  const saved = await loadDenetimView($)
-  if (saved) await update($, denetim, () => saved)
-  await kitCheck($)
-  const fresh = await runDenetim($, list, await read($, kitStatus))
-  if (fresh) await update($, denetim, () => fresh)
+  const saved = await loadAuditView($)
+  if (saved) await update($, auditView, () => saved)
+  const fresh = await runAudit($, list, () => scannedKit($))
+  if (fresh) await update($, auditView, () => fresh)
+}
+
+/** Kit state for a report: uses the shared scan when it is new, runs one otherwise. */
+async function scannedKit($: Api): Promise<KitStatus | null> {
+  await refreshKit($)
+  return read($, kitStatus)
+}
+
+const COMMANDS = [
+  { name: 'hub', description: 'Quotas + project state: opens/closes the panel, with a text summary when it opens' },
+  { name: 'handoff', description: 'End of session: writes the handoff note docs/HANDOFF.md (only if there was real work)' },
+  { name: 'check', description: 'Memory health scan, zero tokens (-Strict, -Gate)', argumentHint: '[-Strict|-Gate]' },
+  { name: 'init-memory', description: 'Set up project memory in this repo (once)', argumentHint: '<project direction, one sentence>' },
+  { name: 'armada', description: 'Command guide + opens the panel on the guide' },
+  { name: 'suggestions', description: 'Suggestions from your habits + counters (zero tokens)' },
+  { name: 'brake', description: 'Turns the tempo/BRAKE rule on/off (statusline, suggestion, hive, cache-tax)' },
+  { name: 'audit', description: 'Weekly/monthly audit: tool/product balance, repeated lessons, upkeep (zero tokens)' },
+]
+
+/** One at a time: a name the person's own skill or command already holds is refused with a throw, and must cost that name only. */
+async function registerCommands($: Api): Promise<void> {
+  for (const c of COMMANDS) {
+    try {
+      await $.command.register(c)
+    } catch (err) {
+      $.ui.log(`armada: could not register /${c.name}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
 }
 
 export const register: Register = (on, options) => {
@@ -800,14 +979,7 @@ export const register: Register = (on, options) => {
   let loaded: readonly CommandEntry[] = []
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'hub', description: 'Kotalar + proje durumu: paneli açar/kapatır, açarken metin özeti verir' })
-    await $.command.register({ name: 'devir', description: 'Oturum sonu: docs/DEVIR.md devir notunu yazar (yalnız iş konuşulduysa)' })
-    await $.command.register({ name: 'kontrol', description: 'Hafıza sağlık taraması, sıfır token (-Strict, -Kapi)', argumentHint: '[-Strict|-Kapi]' })
-    await $.command.register({ name: 'kur', description: 'Bu repoya proje hafızasını kur (bir kez)', argumentHint: '<projenin yönü, tek cümle>' })
-    await $.command.register({ name: 'armada', description: 'Komut rehberi + paneli rehberle açar' })
-    await $.command.register({ name: 'oneriler', description: 'Alışkanlıktan çıkan öneriler + sayaçlar (sıfır token)' })
-    await $.command.register({ name: 'tempo', description: 'Tempo/FREN kuralını açar-kapar (statusline, öneri, kovan, cache-tax)' })
-    await $.command.register({ name: 'denetim', description: 'Haftalık/aylık denetim: araç/ürün dengesi, ders tekrarı, bakım yükü (sıfır token)' })
+    await registerCommands($)
     await syncTempo($)
     const stored = await $.store.get(SECTIONS_STORE_KEY)
     await update($, openSections, () => (Array.isArray(stored) ? stored.filter((x): x is string => typeof x === 'string') : []))
@@ -820,19 +992,19 @@ export const register: Register = (on, options) => {
     const today = dayKey(await $.clock.now())
     const isFirstToday = (await $.store.get(SUGGESTION_DAY_KEY)) !== today
     if (isFirstToday) await $.store.set(SUGGESTION_DAY_KEY, today)
-    // Denetim kit durumunu (drift) kullanır; sessiz, hata panele taşınmaz.
-    void auditOnStart($, await activeList($, optionEntries)).catch(() => null)
-    void checkSetup($, await activeList($, optionEntries)).catch(() => null)
-    void refresh($, await activeList($, optionEntries)).then(async () => {
+    // $.state outlives a hot reload: drop a suggestion of a rule this version no longer has.
+    await update($, suggestion, s => (s?.id === 'brake' ? s : null))
+    const list = await activeList($, optionEntries)
+    void showKitVersion($).catch(() => null)
+    void auditOnStart($, list).catch(() => null)
+    void checkSetup($, list).catch(() => null)
+    void refreshClaude($).then(() => (isFirstToday ? pickToday($) : undefined)).catch(() => undefined)
+    void loadedCommands($, loaded).then(cs => { loaded = cs })
+    // A reload keeps the pane up: fill it again.
+    void isHubUp($).then(isUp => (isUp ? refreshHub($, optionEntries) : undefined)).catch(() => undefined)
+    $.clock.every(REFRESH_MS, () => void tick($, optionEntries).then(async () => {
       loaded = await loadedCommands($, loaded)
-      if (isFirstToday) await pickToday($)
-    })
-    // kitCheck too: install.ps1 run in the user's own terminal would otherwise leave a stale kit warning.
-    $.clock.every(REFRESH_MS, async () => void refresh($, await activeList($, optionEntries)).then(async () => {
-      await syncTempo($)
-      loaded = await loadedCommands($, loaded)
-      await kitCheck($)
-    }))
+    }).catch(() => undefined))
     return next(e)
   })
 
@@ -848,43 +1020,44 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // install.ps1 run by a tool (Sync, Pull, reinstall) changes what the kit card reports: measure again at once.
+  // install.ps1 run by a tool (Sync, Pull, reinstall) changes what the kit row reports: measure again at once.
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
-    if ((e.tool === 'Bash' || e.tool === 'PowerShell') && /install\.ps1/i.test(e.command)) void kitCheck($)
+    if ((e.tool === 'Bash' || e.tool === 'PowerShell') && /install\.ps1/i.test(e.command)) void refreshKit($, true)
     return result
   }).catch(($, e, next) => next(e))
 
-  // Mechanical safety net for sessions that end without /devir.
+  // Mechanical safety net for sessions that end without /handoff.
   on('session.compact', async ($, e, next) => {
     if (!e.agentId) await saveAutoBlock($, 'compact', recentPrompts)
-    // Compaction rebuilds the system prompt: reload so a DEVIR written mid-session reaches it.
+    // Compaction rebuilds the system prompt: reload so a HANDOFF written mid-session reaches it.
     if (!e.agentId) memoryReady = $.session.cwd().then(cwd => loadMemory($, cwd)).catch(() => null)
     if (!e.agentId && e.trigger === 'auto') await trackHabit($, h => ({ ...h, autoCompacts: h.autoCompacts + 1 }))
     return next(e)
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {
-    await saveAutoBlock($, 'son', recentPrompts)
+    await saveAutoBlock($, 'end', recentPrompts)
     return next(e)
   }).catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     if (!e.agentId) await trackTurn($).catch(() => undefined)
-    // A step may have been done this turn (git init, CLAUDE.md, /kur): tick it off.
+    if (!e.agentId) await refreshClaude($, true).catch(() => undefined)
+    // A step may have been done this turn (git init, CLAUDE.md, /init-memory): tick it off.
     if (!e.agentId && (await read($, setupSteps))) await checkSetup($, await activeList($, optionEntries)).catch(() => undefined)
     if (e.agentId || e.isAborted || !lastPrompt.trim()) return result
     const here = projectForCwd(await $.session.cwd(), await activeList($, optionEntries))
     if (!here) return result
     const existing = (await $.store.get(noteKey(here.id))) as Note | undefined
-    if (existing?.kind === 'devir' && existing.at > (await $.clock.now()) - DEVIR_FRESH_MS) return result
+    if (existing?.kind === 'handoff' && existing.at > (await $.clock.now()) - HANDOFF_FRESH_MS) return result
     await saveNote($, here.id, { text: autoNoteText(lastPrompt, e.answer), at: await $.clock.now(), kind: 'auto' })
     return result
   })
 
   // Snapshot taken once per session so the system prompt stays cache-stable.
-  // Repo memory (docs/DEVIR + KARARLAR + KANONIK) wins; the store note is the fallback.
+  // Repo memory (docs/HANDOFF + DECISIONS + CANONICAL) wins; the store note is the fallback.
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
     const memory = await memoryReady
@@ -892,7 +1065,7 @@ export const register: Register = (on, options) => {
       return { ...composed, sections: [...composed.sections, { id: 'armada-memory', text: memory, scope: 'session' as const }] }
     }
     if (!startNote) return composed
-    const text = `Bu projede önceki oturumdan kalan not (${startNote.kind}): ${startNote.text}`
+    const text = `Note left by the previous session in this project (${startNote.kind}): ${startNote.text}`
     return { ...composed, sections: [...composed.sections, { id: 'armada-note', text, scope: 'session' as const }] }
   })
 
@@ -902,102 +1075,103 @@ export const register: Register = (on, options) => {
       await $.ui.close({ id: PANE })
       return { text: HUB_CLOSED }
     }
+    void openPane($, optionEntries)
+    // The text needs projects and quotas only. Codex can take 12 s to answer: its last known row is enough when there is one.
+    const codex = await readCache<QuotaRow>($, 'codex')
+    await Promise.all([refreshProjects($, optionEntries), refreshClaude($), codex ? putQuota($, codex.value) : refreshCodex($)])
     const list = await activeList($, optionEntries)
-    await refresh($, list)
-    void openPane($)
-    void kitCheck($)
     const now = await $.clock.now()
     const qs = await read($, quotas)
     const rows = await read($, projects)
     const qLines = qs.map(q =>
       q.missing
         ? `- **${q.provider}**: ${q.missing}`
-        : `- **${q.provider}**: ${q.windows.map(w => `${w.label} %${Math.round(w.percentUsed)} (${untilTime(w.resetsAt, now)})`).join(' · ')}`,
+        : `- **${q.provider}**: ${q.windows.map(w => `${w.label} ${Math.round(w.percentUsed)}% (${untilTime(w.resetsAt, now)})`).join(' · ')}`,
     )
     const pLines = list.length === 0 ? [`- ${NO_PROJECTS}`] : rows.map(r =>
       r.error
-        ? `- **${r.name}**: hata — ${r.error}`
-        : `- **${r.name}** \`${r.branch}\` ↑${r.ahead}↓${r.behind}, ${r.dirty} değişik — son commit ${relTime(r.lastCommitAt, now)}: ${clip(r.lastCommitSubject, 70)}${r.note ? `\n  - nerede: ${r.note.text}` : ''}`,
+        ? `- **${r.name}**: error — ${r.error}`
+        : `- **${r.name}** \`${r.branch}\` ↑${r.ahead}↓${r.behind}, ${r.dirty} changed — last commit ${relTime(r.lastCommitAt, now)}: ${clip(r.lastCommitSubject, 70)}${r.note ? `\n  - left off: ${r.note.text}` : ''}`,
     )
-    return { text: ['### AI kotaları', ...qLines, '', '### Projeler', ...pLines].join('\n') }
+    return { text: ['### AI quotas', ...qLines, '', '### Projects', ...pLines].join('\n') }
   })
 
-  on('command.run', { command: 'devir' }, async $ => {
+  on('command.run', { command: 'handoff' }, async $ => {
     const cwd = await $.session.cwd()
     const here = projectForCwd(cwd, await activeList($, optionEntries))
     // Slash commands and their output are not work; a session of only those has nothing to hand over.
-    const msgs = substantiveMessages(await $.session.messages()).slice(-DEVIR_MESSAGES)
+    const msgs = substantiveMessages(await $.session.messages()).slice(-HANDOFF_MESSAGES)
     if (!msgs.some(m => m.role === 'user')) {
-      return { text: 'Devir yazılmadı: bu oturumda iş konuşulmadı (yalnız komutlar). İş bitince tekrar `/devir`.' }
+      return { text: 'No handoff written: there was no real work in this session (only commands). Run `/handoff` again when the work is done.' }
     }
     const transcript = redact(msgs.map(m => `${m.role}: ${clip(m.text, MESSAGE_CHARS)}`).join('\n'))
-    const doc: DevirResult = await writeDevir($, cwd, transcript).catch(err => ({ ok: false as const, reason: clip(String(err), 120) }))
+    const doc: HandoffResult = await writeHandoff($, cwd, transcript).catch(err => ({ ok: false as const, reason: clip(String(err), 120) }))
     if (doc.ok) {
       recentPrompts = []
-      if (here) await saveNote($, here.id, { text: noteFromDevir(doc.summary), at: await $.clock.now(), kind: 'devir' })
-      return { text: `**${here?.name ?? 'Proje'}** → \`${doc.path}\` güncellendi (yazan: haiku, git bilgisi araçtan):\n\n${doc.summary}` }
+      if (here) await saveNote($, here.id, { text: noteFromHandoff(doc.summary), at: await $.clock.now(), kind: 'handoff' })
+      return { text: `**${here?.name ?? 'Project'}** → \`${doc.path}\` updated (by: haiku, git facts from the tool):\n\n${doc.summary}` }
     }
-    if (doc.isEmpty || !here) return { text: `Devir yazılmadı: ${doc.reason}.` }
-    // Repo has no memory files yet: keep the short card note so /devir still helps.
+    if (doc.isEmpty || !here) return { text: `No handoff written: ${doc.reason}.` }
+    // Repo has no memory files yet: keep the short card note so /handoff still helps.
     // Since 2.1.327 a usage limit throws instead of waiting: same answer as an unanswered call.
     const res = await $.model.complete({
       model: 'haiku',
-      system: 'Türkçe yaz. En fazla 3 kısa madde: ne yapıldı, nerede kalındı, sıradaki adım. Başlık yok.',
+      system: 'Write in the language the user writes in. At most 3 short bullets: what was done, where it stopped, the next step. No heading.',
       prompt: transcript,
     }).catch(() => null)
-    if (!res?.isAnswered) return { text: 'Özet alınamadı; not değişmedi.' }
-    await saveNote($, here.id, { text: clip(res.text, NOTE_CHARS), at: await $.clock.now(), kind: 'devir' })
-    return { text: `**${here.name}** devir notu panele kaydedildi (${doc.reason}):\n\n${res.text}` }
+    if (!res?.isAnswered) return { text: 'No summary came back; the note is unchanged.' }
+    await saveNote($, here.id, { text: clip(res.text, NOTE_CHARS), at: await $.clock.now(), kind: 'handoff' })
+    return { text: `**${here.name}**: handoff note saved to the panel (${doc.reason}):\n\n${res.text}` }
   })
 
-  on('command.run', { command: 'kontrol' }, async ($, e) => {
+  on('command.run', { command: 'check' }, async ($, e) => {
     const root = await repoRoot($, await $.session.cwd())
-    if (!root) return { text: 'Kontrol yapılmadı: bu klasör bir git deposu değil.' }
-    const { flags, rejected } = parseKontrolArgs(e.args)
-    const [res, hasMemory] = await Promise.all([runHafiza($, ['kontrol', root, ...flags]), memoryRoot($, root)])
-    if (!res.ok) return { text: `Kontrol çalışmadı: ${res.reason}.` }
+    if (!root) return { text: 'Check not run: this folder is not a git repo.' }
+    const { flags, rejected } = parseCheckArgs(e.args)
+    const [res, hasMemory] = await Promise.all([runMemory($, ['check', root, ...flags]), memoryRoot($, root)])
+    if (!res.ok) return { text: `The check did not run: ${res.reason}.` }
     const notes = [
-      rejected.length ? `Yok sayılan argüman: ${rejected.join(' ')} (geçerli: -Strict, -Kapi).` : '',
-      res.exitCode !== 0 ? `Çıkış kodu ${res.exitCode} (engelleyici ihlal var).` : '',
-      hasMemory ? 'Uyarıları düzeltmek için: `/temizlik`.' : 'Bu repoda hafıza kurulu değil: `/kur <projenin yönü>`.',
+      rejected.length ? `Ignored argument: ${rejected.join(' ')} (valid: -Strict, -Gate).` : '',
+      res.exitCode !== 0 ? `Exit code ${res.exitCode} (there is a blocking violation).` : '',
+      hasMemory ? 'To fix the warnings: `/cleanup`.' : 'This repo has no project memory: `/init-memory <project direction>`.',
     ].filter(Boolean)
-    return { text: ['```text', res.out || '(çıktı yok)', '```', ...notes].join('\n') }
+    return { text: ['```text', res.out || '(no output)', '```', ...notes].join('\n') }
   })
 
-  on('command.run', { command: 'kur' }, async ($, e) => {
-    const yon = parseYon(e.args)
-    if (!yon) return { text: 'Kullanım: `/kur <projenin yönü, tek cümle>`. Örnek: `/kur Mobil bulmaca oyunu, ilk sürüm Aralık`.' }
+  on('command.run', { command: 'init-memory' }, async ($, e) => {
+    const direction = parseDirection(e.args)
+    if (!direction) return { text: 'Usage: `/init-memory <project direction, one sentence>`. Example: `/init-memory Mobile puzzle game, first release in December`.' }
     const root = await repoRoot($, await $.session.cwd())
-    if (!root) return { text: 'Kurulmadı: bu klasör bir git deposu değil.' }
-    const res = await runHafiza($, ['kur', root, '-Yon', yon])
-    if (!res.ok) return { text: `Kurulmadı: ${res.reason}.` }
+    if (!root) return { text: 'Not set up: this folder is not a git repo.' }
+    const res = await runMemory($, ['init', root, '-Direction', direction])
+    if (!res.ok) return { text: `Not set up: ${res.reason}.` }
     const tail = res.exitCode === 0
-      ? 'Var olan dosyalara dokunulmadı. Sıradaki: `/kontrol`, oturum sonunda `/devir`.'
-      : `Çıkış kodu ${res.exitCode}: çıktıyı kontrol et.`
+      ? 'Existing files were left alone. Next: `/check`, and `/handoff` at the end of the session.'
+      : `Exit code ${res.exitCode}: check the output.`
     await checkSetup($, await activeList($, optionEntries)).catch(() => undefined)
-    return { text: ['```text', res.out || '(çıktı yok)', '```', tail].join('\n') }
+    return { text: ['```text', res.out || '(no output)', '```', tail].join('\n') }
   })
 
   on('command.run', { command: 'armada' }, async $ => {
     loaded = await loadedCommands($, loaded)
-    void openPane($)
+    void openPane($, optionEntries)
     await setSection($, 'help', () => true)
     return { text: helpText(helpItems(loaded)) }
   })
 
-  on('command.run', { command: 'tempo' }, async $ => ({
+  on('command.run', { command: 'brake' }, async $ => ({
     text: (await toggleTempo($))
-      ? 'Tempo **kapalı**: statusline `tempo:kapalı`, FREN önerisi/uyarısı yok (5h %80 kuralı kalır). Açmak için yine `/tempo`.'
-      : 'Tempo **açık**: FREN kuralı yeniden geçerli.',
+      ? 'Tempo is **off**: statusline shows `tempo:off`, no BRAKE suggestion or warning (the 5h 80% rule stays). Run `/brake` again to turn it on.'
+      : 'Tempo is **on**: the BRAKE rule applies again.',
   }))
 
-  on('command.run', { command: 'oneriler' }, async $ => ({ text: suggestionsText(await ruleInput($), await loadSnoozes($)) }))
+  on('command.run', { command: 'suggestions' }, async $ => ({ text: suggestionsText(await ruleInput($), await loadSnoozes($)) }))
 
-  on('command.run', { command: 'denetim' }, async $ => {
-    const fresh = await runDenetim($, await activeList($, optionEntries), await read($, kitStatus), true).catch(() => null)
-    if (fresh) await update($, denetim, () => fresh)
-    const view = fresh ?? (await read($, denetim))
-    return { text: view ? denetimText(view, await configDir($)) : 'Denetim raporu henüz yok (yapılandırma klasörü bulunamadı).' }
+  on('command.run', { command: 'audit' }, async $ => {
+    const fresh = await runAudit($, await activeList($, optionEntries), () => scannedKit($), true).catch(() => null)
+    if (fresh) await update($, auditView, () => fresh)
+    const view = fresh ?? (await read($, auditView))
+    return { text: view ? auditText(view, await configDir($)) : 'No audit report yet (config folder not found).' }
   })
 
   on('ui.close', async ($, e, next) => {
@@ -1007,20 +1181,20 @@ export const register: Register = (on, options) => {
     return result
   }).catch(($, e, next) => next(e))
 
-  // Band: the setup steps and context warning on their own rows; the ⌂ hub pill sits right in the shared
+  // Band: the setup steps on their own rows; the ⌂ hub pill sits right in the shared
   // prompt row (bar.ts). 💡 marks a waiting suggestion (it lives in the pane).
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
     if (e.props.hasSurvey) return below
     const el = $.ui.resolve(e)
     const { Box, Button, Text } = el
-    const [isUp, s, isHigh, steps, isTempoOffNow] = await Promise.all([read($, hubOpen), read($, suggestion), read($, contextHigh), read($, setupSteps), read($, tempoOff)])
+    const [isUp, s, steps, isTempoOffNow] = await Promise.all([read($, hubOpen), read($, suggestion), read($, setupSteps), read($, tempoOff)])
     const mark = s && !isUp ? ' 💡' : ''
     const setup = steps ? (
       <Box key="armada-setup" flexDirection="column">
         <Box key="setup-head" gap={1}>
           <Text bold color="claude">{FIRST_STEPS_TITLE}</Text>
-          <Button key="setup-hide" plain label="Gizle" onPress={() => void hideSetup($)} />
+          <Button key="setup-hide" plain label="Hide" onPress={() => void hideSetup($)} />
         </Box>
         {steps.map((st, i) => <Text key={st.key} dimColor={st.isDone}>{`${st.isDone ? '✓' : '○'} ${i + 1}. ${st.text}`}</Text>)}
         <Text key="setup-foot" dimColor>{FIRST_STEPS_FOOTER}</Text>
@@ -1028,111 +1202,92 @@ export const register: Register = (on, options) => {
     ) : null
     const hub = (
       <Box key="hub" gap={1}>
-        <Button key="tempo-toggle" plain label={isTempoOffNow ? 'tempo kapalı' : 'tempo açık'} onPress={() => void toggleTempo($)} />
-        <Button key="hub-toggle" label={isUp ? '⌂ hub ×' : `⌂ hub${mark}`} variant={isUp ? 'primary' : undefined} onPress={() => toggleHub($)} />
+        <Button key="tempo-toggle" plain label={isTempoOffNow ? 'tempo off' : 'tempo on'} onPress={() => void toggleTempo($)} />
+        <Button key="hub-toggle" label={isUp ? '⌂ hub ×' : `⌂ hub${mark}`} variant={isUp ? 'primary' : undefined} onPress={() => toggleHub($, optionEntries)} />
       </Box>
     )
-    return <Box flexDirection="column">{isHigh ? contextHighRow(el) : null}{setup}{withBar(below, hub, 'right')}</Box>
+    return <Box flexDirection="column">{setup}{withBar(below, hub, 'right')}</Box>
   })
-
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const el = $.ui.resolve(e)
     const { Box, Text, Button } = el
+    const kit = await read($, kitStatus)
+    const name = [<Text bold>{TITLE}</Text>, versionChip(el, kit)]
     // A dialog or search has the keys: show only the title line, nothing pressable under it.
-    if (e.props.isPromptCovered) {
-      return (
-        <Box paddingX={1} gap={1}>
-          <Text bold color="inverseText" backgroundColor="claude">{' ◆ ARMADA OF CLAUDE '}</Text>
-          {versionChip(el, await read($, kitStatus))}
-        </Box>
-      )
-    }
+    if (e.props.isPromptCovered) return <Box paddingX={1} gap={1}>{name}</Box>
     // shortcut: the mobile surface has no Input, so no add form there; upgrade when it gets one.
     const Input = 'Input' in el ? el.Input : null
-    const total = await read($, projectTotal)
-    const isAdding = await read($, projectAddOpen)
-    const addError = await read($, projectError)
     const now = await $.clock.now()
-    const qs = await read($, quotas)
-    const rows = await read($, projects)
-    const at = await read($, refreshedAt)
-    const sections = new Set(await read($, openSections))
-    const isOpen = (id: string) => sections.has(id)
+    const layout = layoutOf(e.props.bodyColumns || DEFAULT_COLUMNS, e.surface !== 'terminal')
+    const [qs, rows, at, isBusy, isTempoOffNow, total, isAdding, addError] = await Promise.all([
+      read($, quotas), read($, projects), read($, refreshedAt), read($, isRefreshing), read($, tempoOff),
+      read($, projectTotal), read($, projectAddOpen), read($, projectError),
+    ])
+    const [openIds, openedRows, openedUsage, spent, history, s, audit, metrics, skillRows] = await Promise.all([
+      read($, openSections), read($, openProjects), read($, openUsage), read($, dailyUsage), read($, usageHistory),
+      read($, suggestion), read($, auditView), read($, auditMetrics), read($, skills),
+    ])
+    const isOpen = (id: string) => openIds.includes(id)
     const flip = (id: string) => () => void setSection($, id, was => !was)
-    const opened = new Set(await read($, openProjects))
-    const toggle = (id: string) => () =>
-      void update($, openProjects, ids => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]))
-    const kit = await read($, kitStatus)
-    const spent = await read($, dailyUsage)
-    const history = await read($, usageHistory)
-    const usageOpen = new Set(await read($, openUsage))
-    const toggleUsage = (id: string) => () =>
-      void update($, openUsage, ids => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]))
+    const flipIn = (ids: string[], id: string) => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
+    const toggle = (id: string) => () => void update($, openProjects, ids => flipIn(ids, id))
+    const toggleUsage = (id: string) => () => void update($, openUsage, ids => flipIn(ids, id))
     const dayTotal = spent ? dailyTotal(spent.providers) : 0
-    const barWidth = Math.max(BAR_MIN, Math.min(BAR_MAX, (e.props.bodyColumns || 0) - BAR_RESERVED))
-    const isGraphic = e.surface !== 'terminal'
-    const dirtyCount = rows.filter(r => r.dirty > 0).length
     const fill = (text: string) => void $.prompt.fill({ text, mode: 'replace' })
-    const s = await read($, suggestion)
-    const audit = await read($, denetim)
-    const isAuditOpen = isOpen('denetim')
-    const config = audit && isAuditOpen ? await configDir($) : ''
+    const config = audit && isOpen('audit') ? await configDir($) : ''
     const auditPaths = audit && config ? [reportPath(config, audit.week.span.key), reportPath(config, audit.month.span.key)] : []
-    const auditMetrics = audit && isAuditOpen ? sessionMetricsLine(await loadHabits($, now), now) : null
     const model = await $.session.model().catch(() => '')
-    const quotaSummary = compactParts(qs, now).map(p => p.text).join('')
+    const age = isBusy ? 'refreshing…' : at ? relTime(at, now) : ''
+    const names = nameColumn(rows)
     return (
       <Box flexDirection="column" gap={1} paddingX={1}>
-        <Box justifyContent="space-between">
+        <Box key="head" justifyContent="space-between" flexWrap="wrap" columnGap={2}>
           <Box gap={1}>
-            <Text bold color="inverseText" backgroundColor="claude">{' ◆ ARMADA OF CLAUDE '}</Text>
-            {versionChip(el, kit)}
+            {name}
+            {model && !layout.isNarrow ? <Text dimColor wrap="truncate-end">{shortModel(model)}</Text> : null}
+            {age ? <Text dimColor>{age}</Text> : null}
           </Box>
-          <Box gap={1}>
-            <Text dimColor>{at ? `güncellendi ${relTime(at, now)}` : 'yükleniyor…'}</Text>
-            <Button key="refresh" hotkey="r" label="↻ Yenile" onPress={() => refreshActive($, optionEntries)} />
-            <Button key="kit-update" label="⬆ Kiti güncelle" onPress={() => void updateKit($)} />
-            <Button key="help" label="? Komutlar" variant={isOpen('help') ? 'primary' : undefined} onPress={flip('help')} />
+          <Box columnGap={1} flexWrap="wrap">
+            <Button key="refresh" hotkey="r" label="Refresh" onPress={() => refreshHub($, optionEntries, true)} />
+            <Button key="kit-update" label="Update kit" variant={isKitBehind(kit) ? 'primary' : undefined} onPress={() => void updateKit($)} />
+            <Button key="help" hotkey="k" label="Commands" variant={isOpen('help') ? 'primary' : undefined} onPress={flip('help')} />
           </Box>
         </Box>
-        {badgeStrip(el, badgeItems(qs, now, model, await read($, tempoOff)))}
         {suggestionRow(el, s, {
-          apply: () => { if (s) void settle($, s, 'uygula') },
-          skip: () => { if (s) void settle($, s, 'gec') },
+          apply: () => { if (s) void settle($, s, 'apply') },
+          skip: () => { if (s) void settle($, s, 'skip') },
         })}
-        {kitBlock(el, kit, isOpen('kit'), flip('kit'), () => void syncKit($))}
-        {skillsBlock(el, await read($, skills), isOpen('skills'), flip('skills'))}
-        {section(el, 'quotas', 'AI KOTALARI', quotaSummary, isOpen('quotas'), flip('quotas'),
-          qs.length === 0
-            ? [calm(el, 'quotas-loading', 'kotalar okunuyor…', '↻ ile elle oku')]
-            : qs.map(q =>
-                quotaBlock(el, q, now, barWidth, isGraphic, LIVE_QUOTAS.has(q.provider) ? () => void refreshQuota($, q.provider) : undefined),
-              ))}
-        {section(el, 'usage', 'GÜNLÜK HARCAMA', spent ? `bugün ${fmtTokens(dayTotal)} token` : '', isOpen('usage'), flip('usage'),
-          spent
-            ? [...spent.providers.map(p => usageBlock(el, p, dayTotal, now, usageOpen.has(p.provider), toggleUsage(p.provider))), ...(history ? [trendRow(el, history.days, isGraphic)] : [])]
-            : [at ? calm(el, 'usage-missing', 'kullanım okunamadı (node gerekli)') : calm(el, 'usage-loading', 'harcama okunuyor…')])}
-        {section(el, 'projects', 'PROJELER', rows.length ? `${rows.length} proje · ${dirtyCount} değişiklikli` : '', isOpen('projects'), flip('projects'), [
-          ...(rows.length > 0
-            ? rows.map(r => projectCard(el, r, now, isGraphic, opened.has(r.id), toggle(r.id), () => void removeProject($, optionEntries, r.id, r.name)))
-            : total === 0
-              ? [<Text key="projects-none" dimColor>{NO_PROJECTS}</Text>]
-              : [calm(el, 'projects-loading', 'projeler okunuyor…')]),
-          !Input
-            ? null
-            : isAdding
-            ? (
-                <Box key="proj-add-form" gap={1}>
-                  <Input key="proj-add-input" placeholder="Ad=Yol  (ör. Oyun=D:/oyun)" autoFocus submitLabel="ekle" onSubmit={(text: string) => void addProject($, optionEntries, text)} />
-                  <Button key="proj-add-cancel" plain label="× Vazgeç" onPress={() => void closeAdd($)} />
-                </Box>
-              )
-            : <Button key="proj-add" plain label="+ Proje ekle" onPress={() => void update($, projectAddOpen, () => true)} />,
-          addError ? <Text key="proj-add-error" color="error">{addError}</Text> : null,
-        ])}
-        {denetimBlock(el, audit, isAuditOpen, auditPaths, flip('denetim'), auditMetrics)}
-        {helpBlock(el, helpItems(loaded), fill, isOpen('help'), flip('help'))}
+        {isOpen('help') ? helpBlock(el, helpItems(loaded), fill, flip('help')) : null}
+        {overview(el, qs, claudeTempo(qs, now, isTempoOffNow), now, layout, isTempoOffNow, () => void refreshQuota($, 'Claude'))}
+        <Box key="sections" flexDirection="column">
+          {section(el, 'usage', 'Spend', spent
+            ? [
+                <Box key="today" flexShrink={0}><Text>{`today ${fmtTokens(dayTotal)}`}<Text dimColor>{layout.isNarrow ? '' : ' tokens'}</Text></Text></Box>,
+                history ? trendRow(el, withToday(history.days, spent.date, dayTotal), layout) : null,
+              ]
+            : at && !isBusy ? 'unreadable (needs node)' : 'reading…', isOpen('usage'), flip('usage'),
+            spent ? spent.providers.map(p => usageBlock(el, p, dayTotal, now, layout.isNarrow, openedUsage.includes(p.provider), toggleUsage(p.provider))) : [])}
+          {section(el, 'projects', 'Projects', rows.length ? projectSummary(el, rows) : total === 0 ? 'no projects' : 'reading…', isOpen('projects'), flip('projects'), [
+            ...rows.map(r => projectCard(el, r, now, layout, names, openedRows.includes(r.id), toggle(r.id), () => void removeProject($, optionEntries, r.id, r.name))),
+            rows.length === 0 && total === 0 ? calm(el, 'projects-none', NO_PROJECTS) : null,
+            !Input
+              ? null
+              : isAdding
+              ? (
+                  <Box key="proj-add-form" gap={1}>
+                    <Input key="proj-add-input" placeholder="Name=Path  (e.g. Game=D:/game)" autoFocus submitLabel="add" onSubmit={(text: string) => void addProject($, optionEntries, text)} />
+                    <Button key="proj-add-cancel" plain label="Cancel" onPress={() => void closeAdd($)} />
+                  </Box>
+                )
+              : <Button key="proj-add" plain dimColor label="+ Add project" onPress={() => void update($, projectAddOpen, () => true)} />,
+            addError ? <Text key="proj-add-error" color="error">{addError}</Text> : null,
+          ])}
+          {otherQuotaBlock(el, qs, now, layout, isOpen('quotas'), flip('quotas'), provider => (LIVE_QUOTAS.has(provider) ? () => void refreshQuota($, provider) : undefined))}
+          {kitBlock(el, kit, isOpen('kit'), flip('kit'), () => void syncKit($))}
+          {skillsBlock(el, skillRows, isOpen('skills'), flip('skills'))}
+          {auditBlock(el, audit, isOpen('audit'), auditPaths, flip('audit'), metrics)}
+        </Box>
       </Box>
     )
   })

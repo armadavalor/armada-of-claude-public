@@ -7,7 +7,7 @@ type TestFn = Extract<Parameters<typeof test>[2], (...a: never[]) => unknown>
 type On = Parameters<TestFn>[1]
 
 /** armada's $.store in memory; the project folders in `exists` are the ones that "exist". */
-function fakeHost(on: On, mem: Record<string, unknown>, exists: string[], answer = 'Çıkar') {
+function fakeHost(on: On, mem: Record<string, unknown>, exists: string[], answer = 'Remove') {
   on('store.get', ($, e) => ({ value: mem[e.key] }))
   on('store.set', ($, e) => { mem[e.key] = e.value; return { value: undefined } })
   on('store.delete', ($, e) => { delete mem[e.key]; return { value: undefined } })
@@ -26,28 +26,28 @@ function fakeHost(on: On, mem: Record<string, unknown>, exists: string[], answer
 const mount = ($: Parameters<TestFn>[0]) =>
   $.ui.mount({ plugin: 'armada', surface: 'terminal', component: 'Pane', props: paneProps, requestId: 'armada' })
 
-test('add form takes Ad=Yol, shows the project, and keeps it in the store', OPTIONS, async ($, on) => {
+test('add form takes Name=Path, shows the project, and keeps it in the store', OPTIONS, async ($, on) => {
   const mem: Record<string, unknown> = {}
-  fakeHost(on, mem, ['D:/oyun'])
+  fakeHost(on, mem, ['D:/game'])
   const ui = await mount($)
   await ui.press({ key: 'proj-add' })
-  await ui.input({ key: 'proj-add-input', text: 'Oyun=D:/oyun' })
-  expect(mem.projectsAdded).toEqual(['Oyun=D:/oyun'])
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:oyun' })).toBeDefined()
+  await ui.input({ key: 'proj-add-input', text: 'Game=D:/game' })
+  expect(mem.projectsAdded).toEqual(['Game=D:/game'])
+  expect(await ui.find({ type: 'Button', key: 'proj-rm:game' })).toBeDefined()
   expect(await ui.find({ type: 'Button', key: 'proj-add' })).toBeDefined()
 })
 
 test('a stored added project is in the card after a new mount', OPTIONS, async ($, on) => {
-  fakeHost(on, { projectsAdded: ['Oyun=D:/oyun'] }, ['D:/oyun'])
+  fakeHost(on, { projectsAdded: ['Game=D:/game'] }, ['D:/game'])
   const ui = await mount($)
   await ui.press({ key: 'refresh' })
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:oyun' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'proj-rm:game' })).toBeDefined()
 })
 
 for (const [name, text, error] of [
-  ['bad format', 'Oyun', /Ad=Yol/],
-  ['missing path', 'Oyun=D:/yok', /yol|bulunamadı/i],
-  ['duplicate id', 'mytool=C:/dev/MyTool', /zaten/i],
+  ['bad format', 'Game', /Name=Path/],
+  ['missing path', 'Game=D:/missing', /path not found/i],
+  ['duplicate id', 'mytool=C:/dev/MyTool', /already/i],
 ] as const) {
   test(`add shows one error line for ${name} and saves nothing`, OPTIONS, async ($, on) => {
     const mem: Record<string, unknown> = {}
@@ -61,13 +61,13 @@ for (const [name, text, error] of [
 }
 
 test('remove of an added project drops it from projectsAdded after confirmation', OPTIONS, async ($, on) => {
-  const mem: Record<string, unknown> = { projectsAdded: ['Oyun=D:/oyun'] }
-  fakeHost(on, mem, ['D:/oyun'])
+  const mem: Record<string, unknown> = { projectsAdded: ['Game=D:/game'] }
+  fakeHost(on, mem, ['D:/game'])
   const ui = await mount($)
   await ui.press({ key: 'refresh' })
-  await ui.press({ key: 'proj-rm:oyun' })
+  await ui.press({ key: 'proj-rm:game' })
   expect(mem.projectsAdded).toEqual([])
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:oyun' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'proj-rm:game' })).toBeUndefined()
 })
 
 test('remove of an option project hides its id and keeps it gone', OPTIONS, async ($, on) => {
@@ -83,7 +83,7 @@ test('remove of an option project hides its id and keeps it gone', OPTIONS, asyn
 
 test('cancelling the confirmation keeps the project', OPTIONS, async ($, on) => {
   const mem: Record<string, unknown> = {}
-  fakeHost(on, mem, [], 'Vazgeç')
+  fakeHost(on, mem, [], 'Cancel')
   const ui = await mount($)
   await ui.press({ key: 'refresh' })
   await ui.press({ key: 'proj-rm:mytool' })

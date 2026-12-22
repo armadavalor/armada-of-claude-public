@@ -10,6 +10,8 @@ alt ajan paneli, çok modelli konsey ve diğerleri).
 Kitte kimsenin makinesine bağlı bir şey yoktur. Proje yolları, panelin izlediği projeler, plan profili ve isteğe
 bağlı entegrasyonlar **senin** kurulumundan gelir; kurulumda ya da sonra girersin.
 
+> Kitin dili İngilizcedir (kurallar, skill'ler, komutlar, panel). Claude yine senin yazdığın dilde cevap verir.
+
 ## Gereksinim
 - Claude Code **2.1.354** ya da yenisi (`install.ps1 -Check` eskisinde uyarır).
 - Windows: Windows PowerShell 5.1 ya da PowerShell 7. macOS/Linux: PowerShell 7 (`brew install powershell`).
@@ -34,37 +36,37 @@ Sonra Claude Code'u yeniden başlat. İlk cevaptan sonra statusline `7d:x% tempo
 |---|---|
 | Panelde görünen projeler | `claude plugin configure armada@inline` → `projects` = `Ad=Yol,Ad=Yol` (ör. `MyApp=C:/dev/myapp`) ya da paneldeki **+** düğmesi |
 | Plan / model / effort / auto-compact | `-Profile max100` ya da `pro20` (`profiles/*.json`) |
-| İsteğe bağlı modlar | eklemek için `-Mods kovan,armada-tema`, çıkarmak için `-Remove <mod>` |
+| İsteğe bağlı modlar | eklemek için `-Mods hive,armada-theme`, çıkarmak için `-Remove <mod>` |
 | Konsey üyeleri | `mods/llm-council/council.config.json` (varsayılan yalnız Claude; Codex ya da yerel Ollama üyesi eklenebilir) |
 | Codex oturum yolu | `CODEX_HOME` ya da `~/.codex` |
-| Kendi araç notların | `~/.claude/araclar/<araç>.md` (kit dışı, bkz. `skills/arac-rotasi`) |
+| Kendi araç notların | `~/.claude/tools/<araç>.md` (kit dışı, bkz. `skills/tool-routes`) |
 
-Her projede bir kez, o repoda açılan oturumda: `/kur <projenin yönü, tek cümle>` proje hafızasını kurar
-(`docs/DEVIR.md`, `KARARLAR.md`, `KANONIK.md`, `DERSLER.md`, `_arsiv/`, pre-commit kapısı).
+Her projede bir kez, o repoda açılan oturumda: `/init-memory <projenin yönü, tek cümle>` proje hafızasını kurar
+(`docs/HANDOFF.md`, `DECISIONS.md`, `CANONICAL.md`, `LESSONS.md`, `_archive/`, pre-commit kapısı).
 
 ## İçerik
 | Yol | Ne yapar |
 |---|---|
 | `CLAUDE.global.md` → `~/.claude/CLAUDE.md` | Orkestratör düzeni, model yönlendirme, tempo, doğruluk sırası |
 | `rules/core.md` | Her ajan için kod, güvenlik, doğrulama, git ve token disiplini |
-| `statusline-pace.ps1` | `7d:kullanım% tempo:geçen%` + `5h:` + `ctx:`; kullanım zamanın 10 puan önüne geçerse kırmızı `FREN` |
+| `statusline-pace.ps1` | `7d:kullanım% tempo:geçen%` + `5h:` + `ctx:`; kullanım zamanın 10 puan önüne geçerse kırmızı `BRAKE` |
 | `agents/worker-{haiku,sonnet,opus}.md` | Model tablosunu uygulayan alt ajanlar |
 | `profiles/*.json` | Plan başına settings.json katmanı |
-| `skills/` | model seçimi, tempo, proje hafızası, temizlik, araştırma yönlendirici, Codex/agy işçileri, tersine mühendislik, video, konsey, grilling, anti-slop |
-| `hafiza/hafiza.ps1` | `kur` (proje hafızası kur) ve `kontrol` (sıfır token sağlık taraması) |
+| `skills/` | model seçimi, tempo, proje hafızası, temizlik, araştırma yönlendirici, Codex/agy işçileri, tersine mühendislik, video, videodan öğrenme, konsey, grilling, anti-slop |
+| `project-memory/project-memory.ps1` | `init` (proje hafızası kur) ve `check` (sıfır token sağlık taraması) |
 | `templates/` | proje `CLAUDE.md`, `AGENTS.md`, hafıza iskeleti |
 | `mods/` | `CLAUDE_CODE_PLUGIN_DIRS` ile yüklenen Claude Code modları |
-| `takip/` | isteğe bağlı günlük Claude yenilik takipçisi (zamanlanmış görev, yalnız önerir) |
-| `GELEN.md` | katkı kutusu: başka projelerdeki oturumlar kiti doğrudan düzenlemez, buraya satır ekler |
-| `GOZDEN-GECIR.md` | eskiyen tarihli bilgiler; `-Check` 30 günü geçen satırı işaretler |
+| `tracking/` | isteğe bağlı günlük Claude yenilik takipçisi (zamanlanmış görev, yalnız önerir) |
+| `INBOX.md` | katkı kutusu: başka projelerdeki oturumlar kiti doğrudan düzenlemez, buraya satır ekler |
+| `REVIEW.md` | eskiyen tarihli bilgiler; `-Check` 30 günü geçen satırı işaretler |
 
 ## Modlar
-Her zaman kurulur: `armada` (panel, `/hub`, `/devir`, `/kontrol`, `/kur`, `k` ile komut rehberi), `cache-tax`
-(soğumuş prompt cache'e göndermeden önce uyarır), `reflect` (düzeltmeyi `docs/DERSLER.md`'ye ders olarak
-kaydetmeyi önerir), `savvy` (alt ajan paneli), `donanim` (canlı donanım paneli, Windows), `ponytail-fold`,
+Her zaman kurulur: `armada` (panel, `/hub`, `/handoff`, `/check`, `/init-memory`, `k` ile komut rehberi), `cache-tax`
+(soğumuş prompt cache'e göndermeden önce uyarır), `reflect` (düzeltmeyi `docs/LESSONS.md`'ye ders olarak
+kaydetmeyi önerir), `savvy` (alt ajan paneli), `hardware` (canlı donanım paneli, Windows), `ponytail-fold`,
 `llm-council` (`/council <konu>`: birkaç model tartışır, başkan özetler).
 
-İsteğe bağlı: `kovan` (kota bilen 7/24 iş döngüsü; proje kuralları `.claude/kovan.json`), `armada-tema` (tema).
+İsteğe bağlı: `hive` (kota bilen 7/24 iş döngüsü; proje kuralları `.claude/hive.json`), `armada-theme` (tema).
 Varsayılan kapalı: `blast-radius` (yıkıcı komutu durdurur, kaybedilecekleri listeler).
 
 Mod doğrulama: `claude plugin validate mods/<mod>`; birim testler: `pwsh scripts/test-all.ps1`.
@@ -86,4 +88,4 @@ sonnet'e, mekanik iş haiku'ya; Codex/agy yalnız sen isteyince.
 `~/.claude/settings.json` içindeki `CLAUDE_CODE_PLUGIN_DIRS`'ten kit girdilerini sil.
 
 ## Lisans
-MIT, bkz. `LICENSE`. `KAYNAK.md` taşıyan üçüncü taraf skill'ler kendi özgün lisanslarını korur.
+MIT, bkz. `LICENSE`. `SOURCE.md` taşıyan üçüncü taraf skill'ler kendi özgün lisanslarını korur.

@@ -8,7 +8,7 @@ import { addTokens, applyStatuses, bandText, durationLabel, modelFamily, totalTo
 type Api = EngineInterface
 
 const PANE = 'savvy'
-const TITLE = 'Armada · Ajanlar'
+const TITLE = 'Armada · Agents'
 const POLL_MS = 5_000
 const KILO = 1000
 const MAX_ROWS = 40
@@ -20,7 +20,7 @@ const openPane = ($: Api) => $.ui.open({ id: PANE, title: TITLE })
 /** Brings statuses in line with the engine; skipped while nothing runs. */
 async function syncStatuses($: Api): Promise<void> {
   const current = await read($, agents)
-  if (!current.some(a => a.status === 'çalışıyor')) return
+  if (!current.some(a => a.status === 'running')) return
   try {
     const list = await $.agent.list()
     await update($, agents, all => applyStatuses(all, list))
@@ -42,7 +42,7 @@ export const register: Register = on => {
     if (!id) return result
     const entry: SavvyAgent = {
       id, description: e.description, type: e.subagentType, model: result.model || e.model || e.parentModel || '?',
-      startedAt: await $.clock.now(), status: 'çalışıyor', tokens: 0,
+      startedAt: await $.clock.now(), status: 'running', tokens: 0,
     }
     await update($, agents, all => upsert(all, entry))
     return result
@@ -80,11 +80,11 @@ export const register: Register = on => {
     const rows = [...all].reverse().slice(0, MAX_ROWS)
     return (
       <Box flexDirection="column" paddingX={1}>
-        <Text bold>{`Ajanlar (${all.length})`}</Text>
-        {rows.length === 0 ? <Text dimColor>Bu oturumda ajan yok.</Text> : null}
+        <Text bold>{`Agents (${all.length})`}</Text>
+        {rows.length === 0 ? <Text dimColor>No agents in this session.</Text> : null}
         {rows.map(a => (
-          <Text key={a.id} wrap="truncate-end" dimColor={a.status !== 'çalışıyor'}>
-            {`${a.status === 'çalışıyor' ? '●' : a.status === 'hata' ? '✗' : '✓'} ${a.description || a.type} · ${a.type} · ${modelFamily(a.model)} · ${a.status} · ${durationLabel(now - a.startedAt)} · ~${Math.round(a.tokens / KILO)} bin token`}
+          <Text key={a.id} wrap="truncate-end" dimColor={a.status !== 'running'}>
+            {`${a.status === 'running' ? '●' : a.status === 'failed' ? '✗' : '✓'} ${a.description || a.type} · ${a.type} · ${modelFamily(a.model)} · ${a.status} · ${durationLabel(now - a.startedAt)} · ~${Math.round(a.tokens / KILO)}k tokens`}
           </Text>
         ))}
       </Box>

@@ -9,12 +9,12 @@ const TICK_MS = 60_000
 const INITIAL = { lastTurnAt: 0, tokens: 0, warnedAt: 0, tick: 0, keepWarm: false, pings: 0, pingPending: false }
 const cache = atom({ plugin: 'cache-tax', key: 'cacheTax' } as const, INITIAL)
 
-/** Armada tempo düğmesi: <config>/armada/tempo-kapali varsa FREN sayılmaz (armada io.ts ile eş). */
+/** Armada tempo switch: while <config>/armada/tempo-off exists, BRAKE does not count (same check as armada's io.ts). */
 async function isTempoOff($: EngineInterface): Promise<boolean> {
   const config = await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)
   const home = config ? undefined : ((await $.env.get('USERPROFILE').catch(() => undefined)) ?? (await $.env.get('HOME').catch(() => undefined)))
   const dir = config || (home ? `${home}/.claude` : '')
-  return dir ? $.fs.exists(`${dir}/armada/tempo-kapali`).catch(() => false) : false
+  return dir ? $.fs.exists(`${dir}/armada/tempo-off`).catch(() => false) : false
 }
 
 export const register: Register = on => {
@@ -84,7 +84,7 @@ export const register: Register = on => {
     const toggle = async () => {
       const keepWarm = !(await read($, cache)).keepWarm
       await update($, cache, c => ({ ...c, keepWarm, pings: 0 }))
-      $.ui.toast(keepWarm ? 'Sıcak tut açık: boşta ~55 dk sonra kısa tazeleme turu (en çok 3).' : 'Sıcak tut kapalı.')
+      $.ui.toast(keepWarm ? 'Keep warm is on: a short refresh turn after ~55 min idle (3 at most).' : 'Keep warm is off.')
     }
     const mine = (
       <Box key="cache-tax" flexDirection="row" gap={2} alignItems="center">
@@ -92,7 +92,7 @@ export const register: Register = on => {
           {band?.text ?? 'cache'}
         </Text>
         <Box flexDirection="row" gap={1} alignItems="center">
-          <Text dimColor>Sıcak tut:</Text>
+          <Text dimColor>Keep warm:</Text>
           <Button key="keep-warm" label={warmLabel(s.keepWarm, s.pings)} variant={s.keepWarm ? 'primary' : undefined} onPress={toggle} />
         </Box>
       </Box>

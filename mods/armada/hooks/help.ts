@@ -1,6 +1,6 @@
-// Command guide shown in the pane (KOMUTLAR) and by /armada. Pure data + text, no engine access.
+// Command guide shown in the pane (Commands) and by /armada. Pure data + text, no engine access.
 
-export type HelpGroup = 'Armada' | 'Modlar' | 'Oturum'
+export type HelpGroup = 'Armada' | 'Mods' | 'Session'
 
 export type HelpItem = {
   /** What the person types; also what a pane press puts in the prompt box. */
@@ -22,30 +22,31 @@ export type CommandEntry = {
 
 const SELF_PLUGIN = 'armada'
 
-export const HELP_FLOW = 'aç → /hub → iş → /devir → /clear'
+export const HELP_FLOW = 'open → /hub → work → /handoff → /clear'
 
 export const HELP_ITEMS: readonly HelpItem[] = [
-  { group: 'Armada', command: '/armada', when: 'bu rehber (metin)', fill: '/armada' },
-  { group: 'Armada', command: '/hub', when: 'kotalar + projeler özeti', fill: '/hub' },
-  { group: 'Armada', command: '/devir', when: 'oturum sonu: docs/DEVIR.md notu (iş konuşulduysa)', fill: '/devir' },
-  { group: 'Armada', command: '/oneriler', when: 'alışkanlıktan çıkan öneriler + sayaçlar, sıfır token', fill: '/oneriler' },
-  { group: 'Armada', command: '/tempo', when: 'tempo/FREN kuralını aç-kapa (hub satırında da düğme)', fill: '/tempo' },
-  { group: 'Armada', command: '/denetim', when: 'haftalık/aylık rapor: araç/ürün dengesi, ders tekrarı, bakım, sıfır token', fill: '/denetim' },
-  { group: 'Armada', command: '/kontrol', when: 'hafıza sağlık taraması, sıfır token · -Strict', fill: '/kontrol' },
-  { group: 'Armada', command: '/temizlik', when: 'kontrol uyarılarını düzelt, pivot, arşivle', fill: '/temizlik' },
-  { group: 'Armada', command: '/ogren <kaynak>', when: 'kanal/liste/koleksiyondan dakika atıflı playbook skill üret', fill: '/ogren ' },
-  { group: 'Armada', command: '/insta-kayit', when: 'Instagram koleksiyonunu tara · bu hafta ne kaydettim', fill: '/insta-kayit ' },
-  { group: 'Armada', command: '/kur <yön>', when: 'yeni repoya hafıza kur (repo başına bir kez)', fill: '/kur ' },
-  { group: 'Oturum', command: '/clear', when: 'görev bitti → yeni görev, temiz bağlam', fill: '/clear' },
-  { group: 'Oturum', command: '/context', when: 'büyük iş öncesi bağlamı gör', fill: '/context' },
-  { group: 'Oturum', command: '/btw <soru>', when: 'araçsız ucuz soru, geçmişe dokunmaz', fill: '/btw ' },
-  { group: 'Oturum', command: '/effort high', when: 'zor tek iş; sonra /effort medium', fill: '/effort high' },
-  { group: 'Oturum', command: '/compact <korunacak>', when: 'yalnız iş aynı bağlamda sürmek zorundaysa', fill: '/compact ' },
-  { group: 'Oturum', command: 'Esc Esc', when: 'yanlış çıktı: geri sar, prompt\'u düzelt' },
-  { group: 'Oturum', command: '!komut', when: 'hızlı shell çıktısı (model turu yok)' },
+  { group: 'Armada', command: '/armada', when: 'this guide (text)', fill: '/armada' },
+  { group: 'Armada', command: '/hub', when: 'quotas + projects summary', fill: '/hub' },
+  { group: 'Armada', command: '/handoff', when: 'end of session: docs/HANDOFF.md note (if there was real work)', fill: '/handoff' },
+  { group: 'Armada', command: '/suggestions', when: 'suggestions from your habits + counters, zero tokens', fill: '/suggestions' },
+  { group: 'Armada', command: '/brake', when: 'tempo/BRAKE rule on/off (also a button on the hub row)', fill: '/brake' },
+  { group: 'Armada', command: '/audit', when: 'weekly/monthly report: tool/product balance, repeated lessons, upkeep, zero tokens', fill: '/audit' },
+  { group: 'Armada', command: '/check', when: 'memory health scan, zero tokens · -Strict', fill: '/check' },
+  { group: 'Armada', command: '/cleanup', when: 'fix the check warnings, pivot, archive', fill: '/cleanup' },
+  { group: 'Armada', command: '/learn-from <source>', when: 'make a playbook skill with minute references from a channel/list/collection', fill: '/learn-from ' },
+  { group: 'Armada', command: '/insta-saved', when: 'scan an Instagram collection · what did I save this week', fill: '/insta-saved ' },
+  { group: 'Armada', command: '/init-memory <direction>', when: 'set up memory in a new repo (once per repo)', fill: '/init-memory ' },
+  { group: 'Session', command: '/clear', when: 'task done → new task, clean context', fill: '/clear' },
+  { group: 'Session', command: '/context', when: 'see the context before a big task', fill: '/context' },
+  { group: 'Session', command: '/btw <question>', when: 'cheap question without tools, leaves the history alone', fill: '/btw ' },
+  { group: 'Session', command: '/effort high', when: 'one hard task; then /effort medium', fill: '/effort high' },
+  { group: 'Session', command: '/compact <what to keep>', when: 'only if the work must go on in the same context', fill: '/compact ' },
+  { group: 'Session', command: 'Esc Esc', when: 'wrong output: rewind, fix the prompt' },
+  { group: 'Session', command: '!command', when: 'quick shell output (no model turn)' },
 ]
 
-export const HELP_GROUPS: readonly HelpGroup[] = ['Armada', 'Modlar', 'Oturum']
+
+export const HELP_GROUPS: readonly HelpGroup[] = ['Armada', 'Mods', 'Session']
 
 const commandName = (i: HelpItem): string => i.command.replace(/^\//, '').split(' ')[0] ?? ''
 const OWN_NAMES: ReadonlySet<string> = new Set(HELP_ITEMS.map(commandName))
@@ -57,14 +58,14 @@ const OWN_NAMES: ReadonlySet<string> = new Set(HELP_ITEMS.map(commandName))
 export function modHelpItems(commands: readonly CommandEntry[]): HelpItem[] {
   return commands
     .filter(c => c.source === 'plugin' && c.plugin !== SELF_PLUGIN && !c.name.includes(':') && !OWN_NAMES.has(c.name))
-    .map(c => ({ group: 'Modlar' as const, command: `/${c.name}`, when: c.description.trim() || c.plugin || 'mod komutu', fill: `/${c.name}` }))
+    .map(c => ({ group: 'Mods' as const, command: `/${c.name}`, when: c.description.trim() || c.plugin || 'mod command', fill: `/${c.name}` }))
     .sort((a, b) => a.command.localeCompare(b.command))
 }
 
-/** The whole guide: fixed Armada and Oturum rows around the mods loaded now. */
+/** The whole guide: fixed Armada and Session rows around the mods loaded now. */
 export function helpItems(commands: readonly CommandEntry[]): HelpItem[] {
   const mods = modHelpItems(commands)
-  return HELP_GROUPS.flatMap(group => (group === 'Modlar' ? mods : HELP_ITEMS.filter(i => i.group === group)))
+  return HELP_GROUPS.flatMap(group => (group === 'Mods' ? mods : HELP_ITEMS.filter(i => i.group === group)))
 }
 
 /** Markdown cheat-sheet for /armada. */
@@ -73,24 +74,24 @@ export function helpText(items: readonly HelpItem[]): string {
     const rows = items.filter(i => i.group === group).map(i => `- \`${i.command}\` — ${i.when}`)
     return rows.length ? [`### ${group}`, ...rows, ''] : []
   })
-  return [`**Günlük akış:** ${HELP_FLOW}`, '', ...sections, 'Panelde **? Komutlar** (kısayol `k`) bu listeyi açıp kapar; satıra basınca komut kutuya yazılır.'].join('\n')
+  return [`**Daily flow:** ${HELP_FLOW}`, '', ...sections, '**Commands** in the panel (shortcut `k`) opens and closes this list; pressing a row puts its command in the prompt.'].join('\n')
 }
 
-// --- /kontrol + /kur argument handling
+// --- /check + /init-memory argument handling
 
-export const KONTROL_FLAGS = ['-Strict', '-Kapi'] as const
-export const YON_MAX_CHARS = 200
+export const CHECK_FLAGS = ['-Strict', '-Gate'] as const
+export const DIRECTION_MAX_CHARS = 200
 
-/** Whitelisted hafiza.ps1 switches (case-insensitive) and anything refused. */
-export function parseKontrolArgs(args: string): { flags: string[]; rejected: string[] } {
+/** Whitelisted project-memory.ps1 switches (case-insensitive) and anything refused. */
+export function parseCheckArgs(args: string): { flags: string[]; rejected: string[] } {
   const words = args.split(/\s+/).filter(Boolean)
-  const match = (w: string) => KONTROL_FLAGS.find(f => f.toLowerCase() === w.toLowerCase())
-  const flags = [...new Set(words.map(match).filter((f): f is (typeof KONTROL_FLAGS)[number] => Boolean(f)))]
+  const match = (w: string) => CHECK_FLAGS.find(f => f.toLowerCase() === w.toLowerCase())
+  const flags = [...new Set(words.map(match).filter((f): f is (typeof CHECK_FLAGS)[number] => Boolean(f)))]
   return { flags, rejected: words.filter(w => !match(w)) }
 }
 
-/** One-line project direction for `kur -Yon`, or null when empty. Quotes and newlines dropped. */
-export function parseYon(args: string): string | null {
-  const yon = args.replace(/[\r\n"`]+/g, ' ').replace(/\s+/g, ' ').trim()
-  return yon ? yon.slice(0, YON_MAX_CHARS) : null
+/** One-line project direction for `init -Direction`, or null when empty. Quotes and newlines dropped. */
+export function parseDirection(args: string): string | null {
+  const direction = args.replace(/[\r\n"`]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return direction ? direction.slice(0, DIRECTION_MAX_CHARS) : null
 }

@@ -1,71 +1,71 @@
 ---
 name: agy-worker
-description: Mekanik iş, test/doküman, uzun-bağlam okuma ve bağımsız ikinci görüşü Antigravity CLI'ye (agy, Google hesabı kotası) devret. YALNIZ kullanıcı "agy / antigravity / gemini kullan" deyince. Claude kotasını korur.
+description: Hand mechanical work, tests/docs, long-context reading and an independent second opinion to the Antigravity CLI (agy, Google account quota). ONLY when the user says "use agy / antigravity / gemini". Protects the Claude quota.
 ---
 
 # agy-worker
 
-Antigravity CLI (`agy`) = Gemini CLI'nin halefi (eski `gemini` Google girişi 2026-06-18'de kapandı; `@google/gemini-cli` girişi çalışmaz, kullanma). Ayrı kota (kullanıcının Google hesabı). Claude = orkestratör + reviewer. **Yalnız kullanıcı açıkça isteyince** çağrılır (Codex ile aynı kural); aksi halde işçi = Claude ajanları.
+Antigravity CLI (`agy`) = the successor of Gemini CLI (the old `gemini` Google login was closed on 2026-06-18; the `@google/gemini-cli` login does not work, do not use it). Separate quota (the user's Google account). Claude = orchestrator + reviewer. Called **only when the user explicitly asks** (same rule as Codex); otherwise the workers are Claude agents.
 
-## Kurulum / durum (doğrulandı 2026-10-08)
-- Binary: `$LOCALAPPDATA/agy/bin/agy.exe` (PATH'te DEĞİL; Bash'te `AGY="$LOCALAPPDATA/agy/bin/agy.exe"`). Sürüm 1.3.1; önce `agy` ile oturum açılmış olmalı.
-- Modelleri listele: `"$AGY" models` (hesap/kota değişebilir, şüphede yeniden çalıştır).
-- Headless (`-p`) Windows'ta Bash'ten ve yönlendirilmiş çıktıyla ÇALIŞTI (8 sn, `OK`/dosya yazma testi). Bilinen eski hang hatası bu sürümde görülmedi; yine de HER ZAMAN `timeout` + `--print-timeout` + `< /dev/null` kullan.
+## Setup / status (verified 2026-10-08)
+- Binary: `$LOCALAPPDATA/agy/bin/agy.exe` (NOT on PATH; in Bash `AGY="$LOCALAPPDATA/agy/bin/agy.exe"`). Version 1.3.1; you must be signed in with `agy` first.
+- List the models: `"$AGY" models` (account/quota can change, rerun when in doubt).
+- Headless (`-p`) WORKED on Windows from Bash and with redirected output (8 s, `OK`/file-write test). The known old hang bug was not seen in this version; still ALWAYS use `timeout` + `--print-timeout` + `< /dev/null`.
 
-## Modeller (agy models, 2026-10-08)
-| Slug | Ne zaman |
+## Models (agy models, 2026-10-08)
+| Slug | When |
 |---|---|
-| `gemini-3.8-flash-low/medium/high` | **Varsayılan işçi.** Mekanik dönüşüm, test yazımı, doküman, format. `low` = hızlı/ucuz, zor değilse `medium`. |
-| `gemini-3.7-flash-*`, `gemini-3.6-flash-*` | Eski flash; 3.8 hata verirse yedek. |
-| `gemini-3.1-pro-high` / `-low` | Zor akıl yürütme: bağımsız teşhis, ikinci görüş, geniş repo okuma/özetleme. En pahalı Gemini. |
-| `claude-sonnet-4-6`, `claude-opus-4-6-thinking` | Kullanma: aynı model ailesini başka kotadan çağırmak anlamsız, ana kotamızda zaten daha yenisi var. |
-| `gpt-oss-120b-medium` | Kullanma (kalite belirsiz); yalnız kullanıcı isterse. |
+| `gemini-3.8-flash-low/medium/high` | **Default worker.** Mechanical transformation, writing tests, docs, formatting. `low` = fast/cheap, `medium` if it is not easy. |
+| `gemini-3.7-flash-*`, `gemini-3.6-flash-*` | Old flash; fallback if 3.8 errors. |
+| `gemini-3.1-pro-high` / `-low` | Hard reasoning: independent diagnosis, second opinion, wide repo reading/summarizing. The most expensive Gemini. |
+| `claude-sonnet-4-6`, `claude-opus-4-6-thinking` | Do not use: calling the same model family from another quota makes no sense, and our main quota already has newer ones. |
+| `gpt-oss-120b-medium` | Do not use (quality unclear); only if the user asks. |
 
-Not: Gemini'nin güçlü yanı çok uzun bağlam + hızlı flash. Motor/state/auth/para/sözlük/yarış koşulu işi VERİLMEZ (CLAUDE.md "ucuz modele asla").
+Note: Gemini's strengths are very long context + fast flash. Engine/state/auth/money/dictionary/race-condition work is NOT given (CLAUDE.md "never to a cheap model").
 
-## Gidecek işler
-- Mekanik: toplu yeniden adlandırma, import düzeni, lint temizliği, dosya taşıma.
-- Test yazımı (spec açık, kalıp var), dokümantasyon, README/spec taslağı.
-- Geniş okuma: "bu klasörde X nerede kullanılıyor, özetle" (read-only).
-- Bağımsız ikinci görüş / review (read-only, aşağıda).
+## Work that goes to it
+- Mechanical: bulk renaming, import ordering, lint cleanup, moving files.
+- Writing tests (clear spec, a pattern exists), documentation, README/spec drafts.
+- Wide reading: "where is X used in this folder, summarize" (read-only).
+- Independent second opinion / review (read-only, below).
 
-## Çağrı kalıpları
-`$REPO` repo kökü, `$TMP` scratchpad. Prompt tek konulu, aptalca spesifik: GÖREV + KAPSAM (dosya yolları) + KABUL (komut) + DOKUNMA. agy repo `CLAUDE.md`/`AGENTS.md`'yi okur mu doğrulanmadı: kuralları prompta yaz.
+## Call patterns
+`$REPO` is the repo root, `$TMP` the scratchpad. The prompt is single-topic and stupidly specific: TASK + SCOPE (file paths) + ACCEPTANCE (command) + DO NOT TOUCH. Whether agy reads the repo `CLAUDE.md`/`AGENTS.md` is not verified: write the rules into the prompt.
 
 ```bash
 AGY="$LOCALAPPDATA/agy/bin/agy.exe"
 
-# 1) Düzenleme işi (dosya yazar)
-cd "$REPO" && timeout 600 "$AGY" -p "GÖREV: ... KAPSAM: ... KABUL: ... DOKUNMA: ..." \
+# 1) Edit work (writes files)
+cd "$REPO" && timeout 600 "$AGY" -p "TASK: ... SCOPE: ... ACCEPTANCE: ... DO NOT TOUCH: ..." \
   --mode accept-edits --model gemini-3.8-flash-medium --print-timeout 540s \
   < /dev/null > "$TMP/agy-out.md" 2> "$TMP/agy-err.txt"
 
-# 2) Salt okuma: ikinci görüş / review / geniş keşif (plan modu, dosya yazmaz)
-cd "$REPO" && timeout 600 "$AGY" -p "Soru: ... Kod değiştirme; teşhis ve öneriyi yaz." \
+# 2) Read-only: second opinion / review / wide exploration (plan mode, writes no files)
+cd "$REPO" && timeout 600 "$AGY" -p "Question: ... Do not change code; write the diagnosis and the suggestion." \
   --mode plan --model gemini-3.1-pro-high --print-timeout 540s \
   < /dev/null > "$TMP/agy-opinion.md" 2> "$TMP/agy-err.txt"
 
-# 3) Bağımsız review (agy'de review alt komutu yok): diff'i prompta ver
-git -C "$REPO" diff > "$TMP/d.patch"; "$AGY" -p "Şu diff'i bug/regresyon için review et: $(cat "$TMP/d.patch")" --mode plan ...
+# 3) Independent review (agy has no review subcommand): give the diff in the prompt
+git -C "$REPO" diff > "$TMP/d.patch"; "$AGY" -p "Review this diff for bugs/regressions: $(cat "$TMP/d.patch")" --mode plan ...
 ```
-- Yapılandırılmış çıktı gerekirse: `--output-format json` veya `--json-schema <şema|yol>`.
-- Ek klasör: `--add-dir`. Sohbete devam: `-c`. Terminal kısıtı: `--sandbox`.
-- Headless'ta shell komutu isteyen iş `permissions.allow` kuralıyla da (`command(...)`) geçmedi (2026-10-08 denendi). Kullanıcı 2026-10-08'de izin verdi: komut gereken işte `--dangerously-skip-permissions` EKLE (çalışır); yalnız dosya düzenleme/okuma için gerekmez. Prompta kapsam + DOKUNMA'yı yaz, dönüşte `git diff --stat` ile denetle.
-- PowerShell'den çağırırsan Start-Process'te prompt'u iç tırnakla ver (`'"metin"'`), yoksa "unexpected argument" hatası.
-- Uzun iş: Bash `run_in_background`.
+- If you need structured output: `--output-format json` or `--json-schema <schema|path>`.
+- Extra folder: `--add-dir`. Continue a chat: `-c`. Terminal restriction: `--sandbox`.
+- In headless mode, work that needs a shell command did not pass even with a `permissions.allow` rule (`command(...)`) (tried 2026-10-08). Allowed on 2026-10-08: for work that needs commands ADD `--dangerously-skip-permissions` (it works); it is not needed for file editing/reading only. Write the scope + DO NOT TOUCH into the prompt, and check on return with `git diff --stat`.
+- If you call from PowerShell, give the prompt in Start-Process with inner quotes (`'"text"'`), otherwise you get an "unexpected argument" error.
+- Long work: Bash `run_in_background`.
 
-## Claude'un dönüş kontrolü (her seferinde, codex-worker ile aynı)
-1. Çıktı dosyasını oku (kısa); `agy-err.txt` boş mu bak.
-2. `git diff --stat`; kapsam dışı / "Dokunma" dosyasına giren değişikliği geri al.
-3. Projenin typecheck + lint + ilgili testi KENDİN çalıştır; agy'nin "bitti" beyanına güvenme.
-4. Proje yasaklarını grep'le (locale'siz `toUpperCase`, emoji, `index.css` vb.).
-5. Kabul → kullanıcıya rapor. Ret → tek düzeltme turu, olmazsa Claude alır, nedenini söyle.
+## Claude's return check (every time, same as codex-worker)
+1. Read the output file (short); check that `agy-err.txt` is empty.
+2. `git diff --stat`; revert any change that goes outside the scope / into a "do not touch" file.
+3. Run the project's typecheck + lint + relevant tests YOURSELF; do not trust agy's claim that it is done.
+4. Grep for the project's prohibitions (`toUpperCase` without a locale, emoji, `index.css`, etc.).
+5. Accepted → report to the user. Rejected → one correction round, if that fails Claude takes it and says why.
 
-## Sınırlar
-- Canlı sunucu, deploy, DB migration, `git push`, sır dosyaları agy'ye verilmez.
-- Aynı dosyada Claude ve agy aynı anda çalışmaz; paralel = ayrı worktree.
-- Çıktı ana bağlama ham yapıştırılmaz; özet.
-- Kota/limit hatası ya da model yok hatasında `agy models` yeniden çalıştır, bir kademe değiştir.
+## Limits
+- Live servers, deploys, DB migrations, `git push` and secret files are not given to agy.
+- Claude and agy do not work on the same file at the same time; parallel = a separate worktree.
+- The output is not pasted raw into the main context; summarize.
+- On a quota/limit error or a model-not-found error, rerun `agy models` and change by one step.
 
-## Agent Board (kullanıcı takibi)
-Her devirde: `node ~/.claude/agent-board/board.mjs add "<başlık>" --agent agy --model <m> --project <p>` (id döner); bitince `set <id> --status review|done|failed --note "..."`. Görünüm: `~/.claude/agent-board/board.html`.
+## Agent Board (user tracking)
+On every handoff: `node ~/.claude/agent-board/board.mjs add "<title>" --agent agy --model <m> --project <p>` (returns an id); when done `set <id> --status review|done|failed --note "..."`. View: `~/.claude/agent-board/board.html`.

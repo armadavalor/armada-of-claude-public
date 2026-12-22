@@ -15,7 +15,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       e.key === 'cacheTax' ? { value: { value: SEEDED, version: 1 } } : next(e),
     )
     const ui = await $.ui.mount({ plugin: 'cache-tax', surface, component: 'AbovePrompt', props: bandProps })
-    expect(await ui.find({ text: /cache sıcak/ })).toBeDefined()
+    expect(await ui.find({ text: /cache warm/ })).toBeDefined()
     const button = await ui.find({ type: 'Button', key: 'keep-warm' })
     expect(button).toBeDefined()
   })

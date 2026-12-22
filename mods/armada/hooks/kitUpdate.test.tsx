@@ -26,37 +26,32 @@ function fakeKit(on: On, porcelain: string, platform: 'windows' | 'macos' = 'win
   return { calls, toasts }
 }
 
-const settle = async (isDone: () => boolean) => {
-  for (let i = 0; i < 100 && !isDone(); i += 1) await new Promise(r => setTimeout(r, 10))
-}
-
 const pressUpdate = async ($: Parameters<TestFn>[0]) => {
   const ui = await $.ui.mount({ plugin: 'armada', surface: 'terminal', component: 'Pane', props: paneProps, requestId: 'armada' })
   await ui.press({ key: 'kit-update' })
 }
 
-test('⬆ Kiti güncelle passes the long install timeout to install.ps1', async ($, on) => {
+test('Update kit passes the long install timeout to install.ps1', async ($, on) => {
   const { calls, toasts } = fakeKit(on, '')
   await pressUpdate($)
-  await settle(() => toasts.some(t => t.startsWith('Kit güncellendi')))
+  expect(toasts.some(t => t.startsWith('Kit updated'))).toBe(true)
   const install = calls.find(c => c.argv.includes('-SkipResearch'))
   expect(install?.timeoutMs).toBe(180_000)
   expect(install?.argv[0]).toBe('powershell')
   expect(calls.some(c => c.argv.includes('pull'))).toBe(true)
 })
 
-test('⬆ Kiti güncelle runs install.ps1 with pwsh on macOS', async ($, on) => {
+test('Update kit runs install.ps1 with pwsh on macOS', async ($, on) => {
   const { calls, toasts } = fakeKit(on, '', 'macos')
   await pressUpdate($)
-  await settle(() => toasts.some(t => t.startsWith('Kit güncellendi')))
+  expect(toasts.some(t => t.startsWith('Kit updated'))).toBe(true)
   expect(calls.find(c => c.argv.includes('-SkipResearch'))?.argv[0]).toBe('pwsh')
 })
 
-test('⬆ Kiti güncelle refuses to pull over uncommitted kit changes and lists them', async ($, on) => {
+test('Update kit refuses to pull over uncommitted kit changes and lists them', async ($, on) => {
   const { calls, toasts } = fakeKit(on, ' M install.ps1\n?? notes.md')
   await pressUpdate($)
-  await settle(() => toasts.some(t => t.includes('önce commit et')))
-  expect(toasts.find(t => t.includes('önce commit et'))).toBe("Kitte commit'lenmemiş değişiklik var, önce commit et: install.ps1, notes.md")
+  expect(toasts.find(t => t.includes('commit first'))).toBe('The kit has uncommitted changes, commit first: install.ps1, notes.md')
   expect(calls.some(c => c.argv.includes('pull'))).toBe(false)
   expect(calls.some(c => c.argv.includes('-SkipResearch'))).toBe(false)
 })

@@ -50,28 +50,28 @@ if (-not $PSBoundParameters.ContainsKey('Profile')) {
     $savedProfile = Read-KitStateProfile
     if ($savedProfile -in 'max100', 'pro20') { $Profile = $savedProfile }
 }
-# Video tool (armada-izle) needs only Python + yt_dlp + imageio_ffmpeg modules; no PATH binaries.
+# Video tool (armada-watch) needs only Python + yt_dlp + imageio_ffmpeg modules; no PATH binaries.
 # Only reports; installing is the user's call.
 function Get-VideoDepsHint {
     $py = @('python', 'python3' | Where-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue }) | Select-Object -First 1
     if (-not $py) {
         $cmd = if ($OnWindows) { 'winget install -e --id Python.Python.3.12' } else { 'brew install python' }
-        return "video araci bagimliligi eksik: python. Kurmak icin kullaniciya sor: $cmd"
+        return "video tool dependency missing: python. Ask the user before installing: $cmd"
     }
     $miss = @('yt_dlp', 'imageio_ffmpeg' | Where-Object { & $py -c "import $_" 2>$null; $LASTEXITCODE -ne 0 })
     if ($miss.Count -eq 0) { return '' }
     $pkgs = ($miss -replace '_', '-') -join ' '
-    "video araci bagimliligi eksik: $($miss -join ', '). Kurmak icin kullaniciya sor: $py -m pip install $pkgs"
+    "video tool dependencies missing: $($miss -join ', '). Ask the user before installing: $py -m pip install $pkgs"
 }
 
 if ($Check) {
     Invoke-KitCheck $Manifest ([bool]$Json)
     $videoHint = Get-VideoDepsHint
     if ($videoHint) { Write-Warning $videoHint }
-    # Minimum CC: README "Minimum Claude Code". Uyarir, basarisiz saymaz.
+    # Minimum CC: README "Minimum Claude Code". Warns, does not fail.
     $ccLine = try { (& claude --version 2>$null | Select-Object -First 1) } catch { $null }
     if ($ccLine -match '(\d+\.\d+\.\d+)' -and [version]$Matches[1] -lt [version]'2.1.354') {
-        Write-Warning "Claude Code $($Matches[1]) eski; kit en az 2.1.354 ister: Opus/Sonnet 5.6 ve 16 Subat 2027'den sonra auto mode (claude update)."
+        Write-Warning "Claude Code $($Matches[1]) is too old; the kit needs at least 2.1.354: Opus/Sonnet 5.6, and auto mode after February 16, 2027 (claude update)."
     }
     if ($Test) { & (Join-Path (Join-Path $Kit 'scripts') 'test-all.ps1'); exit $LASTEXITCODE }
     exit 0
@@ -85,13 +85,13 @@ $NewState = @{}
 function Do-Copy($m) {
     $name = $m.dst
     $st = Get-Status $m $State
-    if ($st -eq 'ayni') { $NewState[$name] = Get-NormHash $m.kit; return }
-    if ($st -eq 'yok') { return }
-    if ($st -eq 'kitte-yok') { Say "SKIP ${name}: kit'te yok (-Pull ile al)"; return }
-    if ($st -eq 'kitten-silindi') { Say "SKIP ${name}: kitten silindi, canli dosya elle silinebilir"; $NewState[$name] = $State[$name]; return }
-    $write = $Force -or ($st -eq 'kit-yeni') -or ($st -eq 'canlida-yok')
+    if ($st -eq 'same') { $NewState[$name] = Get-NormHash $m.kit; return }
+    if ($st -eq 'absent') { return }
+    if ($st -eq 'missing-kit') { Say "SKIP ${name}: not in the kit (get it with -Pull)"; return }
+    if ($st -eq 'deleted-in-kit') { Say "SKIP ${name}: deleted in the kit, the live file can be removed by hand"; $NewState[$name] = $State[$name]; return }
+    $write = $Force -or ($st -eq 'kit-newer') -or ($st -eq 'missing-live')
     if (-not $write) {
-        Say "SKIP ${name} [$st]: once -Pull ya da -Force"
+        Say "SKIP ${name} [$st]: run -Pull first, or use -Force"
         if ($State.ContainsKey($name)) { $NewState[$name] = $State[$name] }
         return
     }
@@ -122,7 +122,7 @@ function Remove-KitMods([string] $current) {
 if ($Rollback) {
     $archive = Join-Path $ClaudeDir 'archive'
     $pick = @(Get-ChildItem -LiteralPath $archive -Directory -Filter "kit-backup-$BackupDate*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending) | Select-Object -First 1
-    if (-not $pick) { throw "yedek yok: $(Join-Path $archive "kit-backup-$BackupDate*")" }
+    if (-not $pick) { throw "no backup: $(Join-Path $archive "kit-backup-$BackupDate*")" }
     Say "rollback <- $($pick.FullName)  dryRun=$DryRun"
     foreach ($f in (Get-ChildItem -LiteralPath $pick.FullName -Recurse -File)) {
         $rel = $f.FullName.Substring($pick.FullName.Length + 1)
@@ -234,7 +234,7 @@ $Settings | Add-Member -NotePropertyName statusLine -NotePropertyValue ([pscusto
 
 # Mods: manifest mods.always + -Mods, appended to CLAUDE_CODE_PLUGIN_DIRS (existing entries kept).
 # mods.off are removed on every run unless named in -Mods (install only appended, so a dropped mod stayed live, 2026-10-19).
-# mods.optional are neither added nor removed by default: -Mods turns one on, -Remove turns it off (kovan, 2026-10-19).
+# mods.optional are neither added nor removed by default: -Mods turns one on, -Remove turns it off (hive, 2026-10-19).
 $ModNames = @($Manifest.mods.always) + @($Mods) | Where-Object { $_ } | Select-Object -Unique
 $ModDirs = @($ModNames | ForEach-Object { Join-Path (Join-Path $Kit 'mods') $_ })
 $OffDirs = @(@($Manifest.mods.off) + @($Remove) | Where-Object { $_ -and ($Mods -notcontains $_) } | ForEach-Object { (Join-Path (Join-Path $Kit 'mods') $_).TrimEnd('\', '/') })
@@ -318,9 +318,9 @@ Say 'MANUAL (once per machine):'
 Say ' - Restart Claude Code; run /context and confirm system prefix is small; statusline shows 7d/tempo after first reply.'
 Say ' - Desktop app: disable unused connectors/MCP servers (each adds tool schemas to every turn).'
 Say ' - codex login  (ChatGPT Pro) if Codex worker will be used; copy templates\AGENTS.md into each repo root.'
-Say ' - New project: copy templates\project-CLAUDE.md to repo CLAUDE.md, fill in commands and forbidden list; then: pwsh ~/.claude/hafiza/hafiza.ps1 kur <repo> -Yon "<one-line direction>"'
-Say ' - Project hygiene (zero tokens): pwsh ~/.claude/hafiza/hafiza.ps1 kontrol <repo>   (fixes: /temizlik)'
-Say ' - Armada dashboard: claude plugin configure armada@inline   projects = Ad=Yol,Ad=Yol  (ör. MyApp=C:/dev/myapp); then restart'
+Say ' - New project: copy templates\project-CLAUDE.md to repo CLAUDE.md, fill in commands and forbidden list; then: pwsh ~/.claude/project-memory/project-memory.ps1 init <repo> -Direction "<one-line direction>"'
+Say ' - Project hygiene (zero tokens): pwsh ~/.claude/project-memory/project-memory.ps1 check <repo>   (fixes: /cleanup)'
+Say ' - Armada dashboard: claude plugin configure armada@inline   projects = Name=Path,Name=Path  (e.g. MyApp=C:/dev/myapp); then restart'
 Say ' - Research: run /mcp, confirm context7 + deepwiki connected. If markitdown fails with "cannot import Session": uv cache clean requests; uv tool install --reinstall "markitdown[all]"'
 Say " - Rollback: install.ps1 -Rollback  (backup: $Backup)"
 $videoHint = Get-VideoDepsHint

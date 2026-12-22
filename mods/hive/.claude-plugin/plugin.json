@@ -1,0 +1,12 @@
+{
+  "name": "hive",
+  "version": "0.2.1",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "description": "Armada of Claude: quota-aware 24/7 development loop (governor, gate, heartbeat, watchdog, routines), /hive",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Armada of Claude"
+  }
+}

@@ -29,20 +29,20 @@ if ($Sd -and $null -ne $Sd.used_percentage) {
         $Reset = [DateTimeOffset]::FromUnixTimeSeconds([long]$Sd.resets_at)
         $RemainH = ($Reset - [DateTimeOffset]::UtcNow).TotalHours
         if ($RemainH -lt 0) { $RemainH = 0 }
-        # Tempo tabani 1/7 (bir gunluk pay): haftanin ilk saatlerinde yapay FREN olmasin.
-        # Dort kopya: es tut - kit/mods/kovan/hooks/kovanLib.ts (tempoPct), kit/mods/armada/hooks/habits.ts (weeklyTempo), kit/mods/cache-tax/hooks/cacheTaxLib.ts (tempoPct).
-        # Dordu de tempo dugmesine uyar: <config>/armada/tempo-kapali varsa tempo/FREN yok.
+        # Tempo floor 1/7 (one day's share): no false BRAKE in the first hours of the week.
+        # Four copies, keep them in step: this file, kit/mods/hive/hooks/hiveLib.ts (tempoPct), kit/mods/armada/hooks/habits.ts (weeklyTempo), kit/mods/cache-tax/hooks/cacheTaxLib.ts (tempoPct).
+        # All four follow the tempo switch: no tempo/BRAKE while <config>/armada/tempo-off exists.
         $Frac = 1 - ($RemainH / 168.0)
         if ($Frac -lt (1 / 7.0)) { $Frac = 1 / 7.0 }; if ($Frac -gt 1) { $Frac = 1 }
         $Pace = [math]::Round($Frac * 100)
         $Delta = $Used - $Pace
         $Sign = if ($Delta -ge 0) { "+" } else { "" }
         $Days = [math]::Floor($RemainH / 24); $Hrs = [math]::Floor($RemainH % 24)
-        if (Test-Path -LiteralPath (Join-Path $ClaudeDir "armada/tempo-kapali")) {
-            $Out += " 7d:$Used% reset:${Days}g${Hrs}s tempo:kapal$([char]0x131)"  # BOM yok: PS 5.1 icin ı kodla yazili
+        if (Test-Path -LiteralPath (Join-Path $ClaudeDir "armada/tempo-off")) {
+            $Out += " 7d:$Used% reset:${Days}d${Hrs}h tempo:off"
         } else {
-            $Txt = " 7d:$Used% tempo:$Pace% ($Sign$Delta) reset:${Days}g${Hrs}s"
-            if ($Delta -gt 10) { $Txt += " FREN" }
+            $Txt = " 7d:$Used% tempo:$Pace% ($Sign$Delta) reset:${Days}d${Hrs}h"
+            if ($Delta -gt 10) { $Txt += " BRAKE" }
             $Out += (Color $Delta) + $Txt + "${Esc}[0m"
         }
     } else { $Out += $Txt }
@@ -54,7 +54,7 @@ if ($Fh -and $null -ne $Fh.used_percentage) {
     $T5 = "5h:$U5%"
     if ($U5 -ge 50 -and $Fh.resets_at) {
         $Left5 = [DateTimeOffset]::FromUnixTimeSeconds([long]$Fh.resets_at) - [DateTimeOffset]::UtcNow
-        if ($Left5.TotalMinutes -gt 0) { $T5 += " ({0}s{1:00}dk)" -f [math]::Floor($Left5.TotalHours), $Left5.Minutes }
+        if ($Left5.TotalMinutes -gt 0) { $T5 += " ({0}h{1:00}min)" -f [math]::Floor($Left5.TotalHours), $Left5.Minutes }
     }
     $Out += " $C5" + $T5 + "${Esc}[0m"
 }

@@ -19,7 +19,7 @@ const assistant = (id, at, usage, model = 'claude-opus-5-5') => JSON.stringify({
 test('Claude: counts each message once, skips other days, takes the title', () => {
   const u = { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 50, output_tokens_details: { thinking_tokens: 9 } }
   const text = [
-    JSON.stringify({ type: 'custom-title', customTitle: 'Panel işi' }),
+    JSON.stringify({ type: 'custom-title', customTitle: 'Panel work' }),
     assistant('m1', noon, u),
     assistant('m1', noon, u),
     assistant('m2', '2026-10-18T12:00:00', u),
@@ -27,7 +27,7 @@ test('Claude: counts each message once, skips other days, takes the title', () =
     'not json',
   ].join('\n')
   const s = addClaudeTranscript(text, DAY, empty, new Set())
-  assert.equal(s.title, 'Panel işi')
+  assert.equal(s.title, 'Panel work')
   assert.equal(s.input, 3)
   assert.equal(s.cacheRead, 1000)
   assert.equal(s.output, 51)
@@ -41,14 +41,14 @@ test('Codex: today minus the running total before midnight', () => {
     payload: { type: 'token_count', info: { total_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output, total_tokens: input + output } } },
   })
   const text = [
-    JSON.stringify({ timestamp: iso('2026-10-18T23:00:00'), type: 'session_meta', payload: { cwd: 'C:/dev/Oyun' } }),
-    JSON.stringify({ timestamp: iso('2026-10-18T23:00:00'), type: 'event_msg', payload: { type: 'user_message', message: 'testleri yaz\nayrıntı' } }),
+    JSON.stringify({ timestamp: iso('2026-10-18T23:00:00'), type: 'session_meta', payload: { cwd: 'C:/dev/Game' } }),
+    JSON.stringify({ timestamp: iso('2026-10-18T23:00:00'), type: 'event_msg', payload: { type: 'user_message', message: 'write the tests\ndetails' } }),
     tc('2026-10-18T23:30:00', 1000, 400, 100),
     tc(noon, 3000, 1400, 300),
   ].join('\n')
   const s = codexSession(text, DAY, 'x')
-  assert.equal(s.project, 'Oyun')
-  assert.equal(s.title, 'testleri yaz')
+  assert.equal(s.project, 'Game')
+  assert.equal(s.title, 'write the tests')
   assert.equal(s.cacheRead, 1000)
   assert.equal(s.input, 1000)
   assert.equal(s.output, 200)
@@ -140,7 +140,7 @@ test('series: Codex day use is the last total minus the day before, even across 
 test('series: dailySeries zero-fills days with no use', () => {
   const root = mkdtempSync(join(tmpdir(), 'armada-series-'))
   try {
-    const dir = join(root, 'claude', 'T--Claude-x')
+    const dir = join(root, 'claude', 'C--dev-x')
     mkdirSync(dir, { recursive: true })
     const today = localDate(Date.now())
     writeFileSync(join(dir, 's.jsonl'), assistant('m', `${today}T12:00:00`, { input_tokens: 7, output_tokens: 3 }))

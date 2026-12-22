@@ -1,8 +1,10 @@
-import type { DailyUsage, DaySpend, QuotaRow, QuotaWindow, UsageProvider, UsageSession, SkillRow } from '../types'
+import type { DailyUsage, DaySpend, KitParts, KitStatus, QuotaRow, QuotaWindow, UsageProvider, UsageSession, SkillRow } from '../types'
+
+export type { KitParts, KitStatus }
 
 export type Project = { id: string; name: string; root: string }
 
-/** Plugin option entry: "Ad=Yol" (ör. "MyApp=C:/dev/myapp"). */
+/** Plugin option entry: "Name=Path" (e.g. "MyApp=C:/dev/myapp"). */
 const PROJECT_ENTRY = /^\s*([^=]+?)\s*=\s*(.+?)\s*$/
 
 export const slug = (name: string): string =>
@@ -35,19 +37,19 @@ export const parseProjects = (entries: readonly string[]): readonly Project[] =>
     return [...acc, { id, name, root }]
   }, [])
 
-/** What the panel adds to and hides from the `projects` option: "Ad=Yol" entries and project ids. */
+/** What the panel adds to and hides from the `projects` option: "Name=Path" entries and project ids. */
 export type ProjectLayer = { readonly added: readonly string[]; readonly hidden: readonly string[] }
 
 /** The projects the panel shows: option + panel-added entries (first id wins), minus the hidden ids. */
 export const effectiveProjects = (optionEntries: readonly string[], layer: ProjectLayer): readonly Project[] =>
   parseProjects([...optionEntries, ...layer.added]).filter(p => !layer.hidden.includes(p.id))
 
-/** One typed "Ad=Yol" line: the project, or the reason it is refused (format only; the caller checks the path and duplicates). */
+/** One typed "Name=Path" line: the project, or the reason it is refused (format only; the caller checks the path and duplicates). */
 export const parseProjectInput = (text: string): { project: Project } | { error: string } => {
   const [, name, root] = PROJECT_ENTRY.exec(text) ?? []
-  if (!name || !root) return { error: 'Biçim Ad=Yol olmalı (ör. Oyun=D:/oyun)' }
+  if (!name || !root) return { error: 'The format is Name=Path (e.g. Game=D:/game)' }
   const id = slug(name)
-  return id ? { project: { id, name, root } } : { error: 'Ad en az bir harf ya da rakam içermeli' }
+  return id ? { project: { id, name, root } } : { error: 'The name needs at least one letter or digit' }
 }
 
 /** Adds a project to the layer: un-hides its id and stores the entry unless the option already provides that id. */
@@ -81,6 +83,9 @@ export const projectForCwd = (cwd: string, projects: readonly Project[]): Projec
 
 export type GitStatus = { branch: string; ahead: number; behind: number; dirty: number }
 
+/** "1 file", "2 files". */
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
 /** Parses `git status --porcelain=v1 -b`. */
 export const parseGitStatus = (out: string): GitStatus => {
   const lines = out.split(/\r?\n/).filter(l => l.length > 0)
@@ -105,23 +110,24 @@ export const parseLastCommit = (out: string): { at: number; subject: string } =>
 export const relTime = (at: number, now: number): string => {
   if (!at) return '—'
   const diff = Math.max(0, now - at)
-  if (diff < MINUTE) return 'az önce'
-  if (diff < HOUR) return `${Math.floor(diff / MINUTE)} dk önce`
-  if (diff < DAY) return `${Math.floor(diff / HOUR)} sa önce`
-  return `${Math.floor(diff / DAY)} g önce`
+  if (diff < MINUTE) return 'just now'
+  if (diff < HOUR) return `${Math.floor(diff / MINUTE)}m ago`
+  if (diff < DAY) return `${Math.floor(diff / HOUR)}h ago`
+  return `${Math.floor(diff / DAY)}d ago`
 }
 
+/** "in 2h 12m"; callers that word it otherwise drop the "in ". */
 export const untilTime = (at: number | null, now: number): string => {
   if (!at) return ''
   const diff = at - now
-  if (diff <= 0) return 'sıfırlandı'
-  if (diff < HOUR) return `${Math.ceil(diff / MINUTE)} dk sonra`
-  if (diff < DAY) return `${Math.floor(diff / HOUR)} sa ${Math.floor((diff % HOUR) / MINUTE)} dk sonra`
-  return `${Math.floor(diff / DAY)} g ${Math.floor((diff % DAY) / HOUR)} sa sonra`
+  if (diff <= 0) return 'already reset'
+  if (diff < HOUR) return `in ${Math.ceil(diff / MINUTE)}m`
+  if (diff < DAY) return `in ${Math.floor(diff / HOUR)}h ${Math.floor((diff % HOUR) / MINUTE)}m`
+  return `in ${Math.floor(diff / DAY)}d ${Math.floor((diff % DAY) / HOUR)}h`
 }
 
 const windowLabel = (minutes: number): string =>
-  minutes >= 10_000 ? 'haftalık' : minutes >= 60 ? `${Math.round(minutes / 60)} saat` : `${minutes} dk`
+  minutes >= 10_000 ? 'weekly' : minutes >= 60 ? `${Math.round(minutes / 60)}-hour` : `${minutes}-minute`
 
 type CodexWindow = { used_percent?: number; window_minutes?: number; resets_at?: number }
 
@@ -155,7 +161,7 @@ export const parseCodexLine = (line: string): QuotaRow | null => {
     provider: 'Codex',
     windows,
     asOf: Number.isFinite(asOf) ? asOf : null,
-    missing: windows.length === 0 ? 'oran verisi yok' : null,
+    missing: windows.length === 0 ? 'no rate data' : null,
   }
 }
 
@@ -178,12 +184,12 @@ export const parseCodexAppServer = (stdout: string, now: number): QuotaRow | nul
     const windows = [limits.primary, limits.secondary]
       .map(w => toWindow(w ? { used_percent: w.usedPercent, window_minutes: w.windowDurationMins ?? 0, resets_at: w.resetsAt ?? undefined } : null))
       .filter((w): w is QuotaWindow => w !== null)
-    return { provider: 'Codex', windows, asOf: now, missing: windows.length === 0 ? 'oran verisi yok' : null }
+    return { provider: 'Codex', windows, asOf: now, missing: windows.length === 0 ? 'no rate data' : null }
   }
   return null
 }
 
-const CLAUDE_KINDS: Record<string, string> = { five_hour: '5 saat', seven_day: 'haftalık' }
+const CLAUDE_KINDS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' }
 
 export type ClaudeLimit = { kind: string; percentUsed: number; resetsAt?: string }
 
@@ -204,7 +210,7 @@ export const claudeQuota = (limits: readonly ClaudeLimit[], now: number, asOf: n
     provider: 'Claude',
     windows,
     asOf,
-    missing: windows.length === 0 ? 'ilk yanıttan sonra gelir' : null,
+    missing: windows.length === 0 ? 'comes after the first answer' : null,
   }
 }
 
@@ -214,34 +220,20 @@ export const clip = (text: string, max: number): string => {
 }
 
 export const autoNoteText = (prompt: string, answer: string): string =>
-  `Son istek: ${clip(prompt, 120)} → ${clip(answer, 160)}`
+  `Last request: ${clip(prompt, 120)} → ${clip(answer, 160)}`
 
 export const percentColor = (pct: number): 'success' | 'warning' | 'error' =>
   pct >= 85 ? 'error' : pct >= 60 ? 'warning' : 'success'
 
-const BAR_FULL = '█'
-const BAR_EMPTY = '░'
-
-/** Fixed-width text gauge for a 0-100 percentage. */
-export const bar = (pct: number, width: number): string => {
-  const ratio = Math.min(100, Math.max(0, pct)) / 100
-  const filled = Math.round(ratio * width)
-  return BAR_FULL.repeat(filled) + BAR_EMPTY.repeat(width - filled)
-}
-
-/** Drift counts grouped by what fixes them. */
-export type KitParts = { readonly toLive: number; readonly toKit: number; readonly unregistered: number; readonly conflict: number; readonly broken: number }
-export type KitStatus = { readonly version: string; readonly installed: string; readonly drift: number; readonly review: number; readonly parts: KitParts }
-
 const PART_OF: Readonly<Record<string, keyof KitParts>> = {
-  'kit-yeni': 'toLive', 'canlida-yok': 'toLive',
-  'canli-yeni': 'toKit', 'kitte-yok': 'toKit',
-  kayitsiz: 'unregistered',
-  cakisma: 'conflict', farkli: 'conflict',
-  'kirik-atif': 'broken',
+  'kit-newer': 'toLive', 'missing-live': 'toLive',
+  'live-newer': 'toKit', 'missing-kit': 'toKit',
+  unregistered: 'unregistered',
+  conflict: 'conflict', different: 'conflict',
+  'broken-link': 'broken',
 }
 
-const NO_PARTS: KitParts = { toLive: 0, toKit: 0, unregistered: 0, conflict: 0, broken: 0 }
+export const NO_PARTS: KitParts = { toLive: 0, toKit: 0, unregistered: 0, conflict: 0, broken: 0 }
 
 const kitParts = (items: readonly unknown[]): KitParts =>
   items.reduce<KitParts>((acc, it) => {
@@ -272,21 +264,23 @@ export const parseKitCheck = (text: string): KitStatus | null => {
 export const isKitBehind = (kit: KitStatus | null): boolean =>
   !!kit && kit.installed !== '' && kit.version !== '' && kit.installed !== kit.version
 
-const CHECK_HINT = '(install.ps1 -Check listeler)'
+const CHECK_HINT = '(see install.ps1 -Check)'
 
 /** Plain-language warning lines for the kit block; empty when all is in sync. */
 export const kitLines = (kit: KitStatus | null): readonly string[] => {
   if (!kit) return []
   const p = kit.parts ?? NO_PARTS // state saved before parts existed
+  const drift = kit.drift ?? 0
+  const review = kit.review ?? 0
   const grouped = p.toLive + p.toKit + p.unregistered + p.conflict + p.broken
   return [
-    isKitBehind(kit) ? `Kit: ${kit.version} hazır, bu makinede ${kit.installed} kurulu · ⬆ Kiti güncelle` : '',
-    p.toLive > 0 ? `Kit: ${p.toLive} dosya kitte güncellendi, bu makineye henüz kopyalanmadı` : '',
-    p.toKit > 0 ? `Kit: ${p.toKit} dosya bu makinede değişti, kite geri yazılmadı (eşitleyince kit reposunda commit bekler)` : '',
-    p.conflict > 0 ? `Kit: ${p.conflict} dosya hem kitte hem makinede değişti; elle birleştir ${CHECK_HINT}` : '',
-    p.broken > 0 ? `Kit: ${p.broken} skill bağlantısı kırık ${CHECK_HINT}` : '',
-    kit.drift > grouped ? `Kit: ${kit.drift - grouped} dosya kitle bu makine arasında farklı ${CHECK_HINT}` : '',
-    kit.review > 0 ? `Kit: ${kit.review} bilgi 30 günü geçti · GOZDEN-GECIR.md` : '',
+    isKitBehind(kit) ? `${kit.version} is ready, this machine has ${kit.installed} · Update kit` : '',
+    p.toLive > 0 ? `${plural(p.toLive, 'file')} updated in the kit, not copied to this machine yet` : '',
+    p.toKit > 0 ? `${plural(p.toKit, 'file')} changed on this machine, not written back to the kit (after Sync: commit in the kit repo)` : '',
+    p.conflict > 0 ? `${plural(p.conflict, 'file')} changed both in the kit and on this machine; merge by hand ${CHECK_HINT}` : '',
+    p.broken > 0 ? `${plural(p.broken, 'broken skill link')} ${CHECK_HINT}` : '',
+    drift > grouped ? `${plural(drift - grouped, 'file')} out of step between the kit and this machine ${CHECK_HINT}` : '',
+    review > 0 ? `${plural(review, 'fact')} not reviewed for 30 days · REVIEW.md` : '',
   ].filter((line) => line !== '')
 }
 
@@ -302,17 +296,17 @@ export const kitSkillNames = (kitSkillDirs: readonly string[], manifest: unknown
 
 /** User and project skills, kit ones first then this-env-only, each by name. Without a kit (null) all count as kit. */
 export const classifySkills = (user: readonly string[], project: readonly string[], kit: ReadonlySet<string> | null): SkillRow[] =>
-  [...user.map(name => ({ name, where: 'kullanıcı' as const })), ...project.map(name => ({ name, where: 'proje' as const }))]
+  [...user.map(name => ({ name, where: 'user' as const })), ...project.map(name => ({ name, where: 'project' as const }))]
     .map(s => ({ ...s, isKit: kit === null || kit.has(s.name) }))
     .sort((a, b) => Number(a.isKit === false) - Number(b.isKit === false) || a.name.localeCompare(b.name))
 
-/** Section summary: "24 skill · 3 yalnız bu env". */
+/** Section summary: "24 skills · 3 in this env only". */
 export const skillSummary = (rows: readonly SkillRow[]): string => {
   const local = rows.filter(r => !r.isKit).length
-  return rows.length === 0 ? '' : `${rows.length} skill${local ? ` · ${local} yalnız bu env` : ''}`
+  return rows.length === 0 ? '' : `${plural(rows.length, 'skill')}${local ? ` · ${local} in this env only` : ''}`
 }
 
-/** Files the ⇄ Eşitle button can copy without a manual merge. */
+/** Files the Sync button can copy without a manual merge. */
 export const kitSyncable = (kit: KitStatus | null): number => (kit?.parts ? kit.parts.toLive + kit.parts.toKit : 0)
 
 /** Toast for `install.ps1 -Sync`; null when the output is not its JSON line. */
@@ -322,10 +316,10 @@ export const kitSyncToast = (text: string): string | null => {
     if (typeof o !== 'object' || o === null) return null
     const { toLive, toKit, left } = o as Record<string, unknown>
     if (typeof toLive !== 'number' || typeof toKit !== 'number' || typeof left !== 'number') return null
-    if (toLive + toKit === 0) return left > 0 ? `Kit: eşitlenecek dosya yok, ${left} dosya elle birleştirilmeli` : 'Kit: zaten eşit'
-    const done = [toLive > 0 ? `${toLive} dosya bu makineye` : '', toKit > 0 ? `${toKit} dosya kite` : ''].filter(Boolean).join(', ')
-    const extra = [toKit > 0 ? 'kit reposunda commit bekliyor' : '', left > 0 ? `${left} dosya elle birleştirilmeli` : ''].filter(Boolean)
-    return [`Kit eşitlendi: ${done} yazıldı`, ...extra].join(' · ')
+    if (toLive + toKit === 0) return left > 0 ? `Kit: nothing to sync, ${plural(left, 'file')} must be merged by hand` : 'Kit: already in sync'
+    const done = [toLive > 0 ? `${plural(toLive, 'file')} to this machine` : '', toKit > 0 ? `${plural(toKit, 'file')} to the kit` : ''].filter(Boolean).join(', ')
+    const extra = [toKit > 0 ? 'waiting for a commit in the kit repo' : '', left > 0 ? `${plural(left, 'file')} must be merged by hand` : ''].filter(Boolean)
+    return [`Kit synced: ${done}`, ...extra].join(' · ')
   } catch {
     return null
   }
@@ -392,6 +386,10 @@ export const providerTotal = (p: Pick<UsageProvider, 'sessions'>): UsageSum =>
 
 export const dailyTotal = (providers: readonly Pick<UsageProvider, 'sessions'>[]): number =>
   providers.reduce((sum, p) => sum + providerTotal(p).total, 0)
+
+/** The trend ends with today's own reading (fresher than the once-a-day scan), at the length the scan had. */
+export const withToday = (days: readonly DaySpend[], date: string, total: number): DaySpend[] =>
+  [...days.filter(d => d.date < date), { date, total }].slice(-Math.max(1, days.length))
 
 const TOKEN_UNITS: readonly [number, string][] = [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']]
 

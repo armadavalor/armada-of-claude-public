@@ -5,12 +5,12 @@ import type { Catalog, CouncilEvent, CouncilOptions, CouncilState, Effort, Line,
 export const EMPTY: CouncilState = { id: null, topic: '', stage: 'idle', seats: [], lines: [], speaker: null, result: null, confidence: null, error: null, round: 0, budgetMs: null, startedAt: null, effort: null }
 
 export const STAGE_LABEL: Record<Stage, string> = {
-  idle: 'Masa boş',
-  opinions: '1 · Bağımsız görüşler',
-  review: '2 · Anonim çapraz değerlendirme',
-  synthesis: '3 · Başkan sentezi',
-  done: 'Karar çıktı',
-  failed: 'Konsey dağıldı',
+  idle: 'Table empty',
+  opinions: '1 · Independent opinions',
+  review: '2 · Anonymous cross-review',
+  synthesis: '3 · Chair synthesis',
+  done: 'Decision reached',
+  failed: 'Council broke up',
 }
 
 export function apply(st: CouncilState, ev: CouncilEvent): CouncilState {
@@ -54,7 +54,7 @@ export function seatsFrom(members: readonly MemberConfig[], resolved: Record<str
   return members.map(m => {
     const r = resolved[m.id]
     const model = r ? r.model : m.model
-    return { id: m.id, name: m.name, provider: m.provider, model: model ?? '—', isChair: !!m.chair, status: model ? 'waiting' : 'absent', note: model ? null : (r?.reason ?? 'erişilemiyor') }
+    return { id: m.id, name: m.name, provider: m.provider, model: model ?? '—', isChair: !!m.chair, status: model ? 'waiting' : 'absent', note: model ? null : (r?.reason ?? 'unreachable') }
   })
 }
 
@@ -68,24 +68,24 @@ export const LABELS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 // ---- prompts ----
 
-export const SYSTEM = 'Bir danışma konseyinin üyesisin. Türkçe, net ve somut yaz; gereksiz giriş ve nezaket cümlesi yok. Bilmediğini uydurma, varsayımını açıkça söyle.'
+export const SYSTEM = 'You are a member of an advisory council. Answer in the language of the question, but keep the headings and marker lines you are given (CONFIDENCE, REVISED OPINION, FINAL RANKING, Opinion A) in English, exactly as written. Be clear and concrete; no needless introduction or pleasantries. Do not make up what you do not know, and state your assumptions openly.'
 
 export const opinionPrompt = (topic: string) =>
-  `Konseyin konusu:\n"""${topic}"""\n\nBağımsız görüşünü yaz (DERİN MOD: 600-900 kelime yaz, kısa kesme; somut sayı, dosya, komut ve adım ver; varsayımlarını işaretle): önerin, en güçlü gerekçen, en büyük riskin. Son satıra "GÜVEN: <0-100>" yaz.`
+  `The council's topic:\n"""${topic}"""\n\nWrite your independent opinion (DEEP MODE: write 600-900 words, do not cut it short; give concrete numbers, files, commands and steps; mark your assumptions): your proposal, your strongest argument, your biggest risk. On the last line write "CONFIDENCE: <0-100>".`
 
 export function reviewPrompt(topic: string, answers: readonly { label: string; text: string }[], round = 1): string {
-  const body = answers.map(a => `### Görüş ${a.label}\n${a.text.trim()}`).join('\n\n')
+  const body = answers.map(a => `### Opinion ${a.label}\n${a.text.trim()}`).join('\n\n')
   return [
-    `Konseyin konusu:\n"""${topic}"""`,
-    ...(round > 1 ? [`Bu ${round}. değerlendirme turu: aşağıdakiler bir önceki turun revize görüşleri. Uzlaşılanı tekrar etme; kalan anlaşmazlığa ve en zayıf varsayıma odaklan.`] : []),
-    `Konsey üyelerinin anonim görüşleri (biri senin olabilir; kimin olduğu önemli değil):\n\n${body}`,
-    'Görevin:',
-    '1. Her görüşün en güçlü ve en zayıf yanını birer cümleyle yaz.',
-    '2. "REVİZE GÖRÜŞ:" başlığıyla, diğerlerini gördükten sonraki görüşünü 250-450 kelimeyle yaz (fikrini değiştirdiysen nedenini söyle).',
-    '3. "GÜVEN: <0-100>" satırı.',
-    '4. En sonda tam bu biçimde sıralama (en iyiden kötüye, her görüş bir kez):',
+    `The council's topic:\n"""${topic}"""`,
+    ...(round > 1 ? [`This is review round ${round}: below are the revised opinions from the previous round. Do not repeat what is agreed; focus on the remaining disagreement and the weakest assumption.`] : []),
+    `Anonymous opinions of the council members (one may be yours; whose it is does not matter):\n\n${body}`,
+    'Your task:',
+    '1. Write the strongest and the weakest point of each opinion, one sentence each.',
+    '2. Under the heading "REVISED OPINION:", write your opinion after seeing the others in 250-450 words (if you changed your mind, say why).',
+    '3. A "CONFIDENCE: <0-100>" line.',
+    '4. At the very end, a ranking in exactly this format (best to worst, each opinion once):',
     'FINAL RANKING:',
-    ...answers.map((a, i) => `${i + 1}. Görüş ${a.label}`),
+    ...answers.map((a, i) => `${i + 1}. Opinion ${a.label}`),
   ].join('\n')
 }
 
@@ -97,25 +97,25 @@ export function synthesisPrompt(
   rounds = 1,
 ): string {
   const ops = opinions.map(o => `### ${o.name}\n${o.text.trim()}`).join('\n\n')
-  const revs = reviews.map(r => `### ${r.name} değerlendirmesi\n${r.text.trim()}`).join('\n\n')
-  const rank = ranking.length ? ranking.map((r, i) => `${i + 1}. ${r.name} (ort. sıra ${r.avg.toFixed(2)}, ${r.votes} oy)`).join('\n') : '(sıralama yok)'
+  const revs = reviews.map(r => `### Review by ${r.name}\n${r.text.trim()}`).join('\n\n')
+  const rank = ranking.length ? ranking.map((r, i) => `${i + 1}. ${r.name} (average rank ${r.avg.toFixed(2)}, votes: ${r.votes})`).join('\n') : '(no ranking)'
   return [
-    `Konseyin başkanısın. Konu:\n"""${topic}"""`,
-    `## Aşama 1: bağımsız görüşler\n${ops}`,
-    `## Aşama 2: anonim çapraz değerlendirmeler ve revize görüşler${rounds > 1 ? ` (${rounds} tur; burada son tur)` : ''}\n${revs || '(değerlendirme yok)'}`,
-    `## Toplu sıralama (düşük = daha iyi)\n${rank}`,
-    'Konseyin ortak kararını yaz. Çoğunluğa körü körüne uyma; gerekçesi güçlü azınlık görüşünü tart. Tam bu başlıklarla, toplam 800-1400 kelime; her başlığı doldur, kısa kesme:',
-    '## Karar\n(tek paragraf, uygulanabilir)',
-    '## Gerekçe\n(en çok 8 madde)',
-    '## Ayrıntılar\n(konunun istediği tablolar, yol haritası, somut öneriler; konu istemiyorsa "Yok")',
-    '## Karşı görüşler\n(kim neye itiraz etti, neden; yoksa "Yok")',
-    '## Güven: <0-100>%\n(bir cümle: neden bu kadar)',
+    `You are the chair of the council. Topic:\n"""${topic}"""`,
+    `## Stage 1: independent opinions\n${ops}`,
+    `## Stage 2: anonymous cross-reviews and revised opinions${rounds > 1 ? ` (${rounds} rounds; the last one is shown here)` : ''}\n${revs || '(no reviews)'}`,
+    `## Aggregate ranking (lower = better)\n${rank}`,
+    'Write the joint decision of the council. Do not follow the majority blindly; weigh a minority opinion with strong reasoning. Use exactly these headings, 800-1400 words in total; fill in every heading, do not cut it short:',
+    '## Decision\n(one paragraph, actionable)',
+    '## Reasoning\n(8 points at most)',
+    '## Details\n(the tables, roadmap and concrete suggestions the topic calls for; "None" if it calls for none)',
+    '## Dissent\n(who objected to what and why; "None" if nobody did)',
+    '## Confidence: <0-100>%\n(one sentence: why this much)',
   ].join('\n\n')
 }
 
 // ---- parsing ----
 
-const LABEL_RE = /G[öo]r[üu][şs]\s+([A-Z])\b/g
+const LABEL_RE = /[Oo]pinion\s+([A-Z])\b/g
 
 /** karpathy/llm-council's rule: the numbered list after FINAL RANKING, else any label in order. */
 export function parseRanking(text: string, labels: readonly string[]): string[] {
@@ -130,7 +130,7 @@ export function parseRanking(text: string, labels: readonly string[]): string[] 
 }
 
 export function parseConfidence(text: string): number | null {
-  const all = [...text.matchAll(/G[üu]ven[^0-9\n]{0,6}(\d{1,3})/gi)]
+  const all = [...text.matchAll(/confidence[^0-9\n]{0,6}(\d{1,3})/gi)]
   const n = all.length ? Number(all.at(-1)?.[1]) : NaN
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
 }
@@ -149,9 +149,9 @@ export function aggregate(rankings: readonly string[][], labelToMember: Record<s
   return [...sum.entries()].map(([member, v]) => ({ member, avg: v.total / v.votes, votes: v.votes })).sort((a, b) => a.avg - b.avg || b.votes - a.votes)
 }
 
-/** The REVİZE GÖRÜŞ paragraph of a review, for the transcript; the whole text when absent. */
+/** The REVISED OPINION paragraph of a review, for the transcript; the whole text when absent. */
 export function revisedView(text: string): string {
-  const m = text.match(/REV[İI]ZE G[ÖO]R[ÜU][ŞS]\s*:?\s*([\s\S]*?)(?:\n\s*G[ÜU]VEN|\n\s*FINAL RANKING|$)/i)
+  const m = text.match(/REVISED OPINION\s*:?\s*([\s\S]*?)(?:\n\s*CONFIDENCE|\n\s*FINAL RANKING|$)/i)
   return (m?.[1] ?? text).trim()
 }
 
@@ -177,11 +177,11 @@ export function validateOptions(raw: { minutes?: unknown; effort?: unknown; memb
   const out: CouncilOptions = {}
   if (!isBlank(raw.minutes)) {
     const n = Number(raw.minutes)
-    if (!Number.isFinite(n) || n < MINUTES_MIN || n > MINUTES_MAX) return { error: `minutes ${MINUTES_MIN}-${MINUTES_MAX} arası olmalı (verilen: ${String(raw.minutes)})` }
+    if (!Number.isFinite(n) || n < MINUTES_MIN || n > MINUTES_MAX) return { error: `minutes must be ${MINUTES_MIN}-${MINUTES_MAX} (got: ${String(raw.minutes)})` }
     out.minutes = n
   }
   if (!isBlank(raw.effort)) {
-    if (!isEffort(raw.effort)) return { error: `effort şunlardan biri olmalı: ${EFFORTS.join(', ')} (verilen: ${String(raw.effort)})` }
+    if (!isEffort(raw.effort)) return { error: `effort must be one of ${EFFORTS.join(', ')} (got: ${String(raw.effort)})` }
     out.effort = raw.effort
   }
   if (!isBlank(raw.members)) {
@@ -192,29 +192,25 @@ export function validateOptions(raw: { minutes?: unknown; effort?: unknown; memb
 }
 
 const FLAG: Record<string, 'minutes' | 'effort' | 'members'> = {
-  '--dk': 'minutes',
   '--minutes': 'minutes',
-  '--süre': 'minutes',
-  '--sure': 'minutes',
+  '--min': 'minutes',
   '--effort': 'effort',
-  '--üyeler': 'members',
-  '--uyeler': 'members',
   '--members': 'members',
 }
-const HELP_FLAGS = ['--yardım', '--yardim', '--help']
+const HELP_FLAG = '--help'
 
-/** `/council [--dk N] [--effort L] [--uyeler a,b] <konu>`: flags lead, the rest is the topic. */
+/** `/council [--minutes N] [--effort L] [--members a,b] <topic>`: flags lead, the rest is the topic. */
 export function parseCouncilArgs(text: string): { topic: string; options: CouncilOptions } | { help: true } | { error: string } {
   const words = text.trim().split(/\s+/).filter(Boolean)
   const raw: Record<string, string> = {}
   let i = 0
   while (i < words.length && words[i]!.startsWith('--')) {
     const flag = words[i]!.toLowerCase()
-    if (HELP_FLAGS.includes(flag)) return { help: true }
+    if (flag === HELP_FLAG) return { help: true }
     const key = FLAG[flag]
-    if (!key) return { error: `bilinmeyen ayar: ${words[i]} (geçerli: --dk, --effort, --uyeler, --yardim)` }
+    if (!key) return { error: `unknown setting: ${words[i]} (valid: --minutes, --effort, --members, --help)` }
     const value = words[i + 1]
-    if (value === undefined || value.startsWith('--')) return { error: `${words[i]} için değer yok` }
+    if (value === undefined || value.startsWith('--')) return { error: `no value for ${words[i]}` }
     raw[key] = value
     i += 2
   }
@@ -250,18 +246,18 @@ export function pickMembers(tokens: readonly string[], config: readonly MemberCo
   const out: MemberConfig[] = []
   for (const token of tokens) {
     const [name = '', level] = token.split(':').map(s => s.trim())
-    if (level !== undefined && !isEffort(level)) return { error: `${token}: effort şunlardan biri olmalı: ${EFFORTS.join(', ')}` }
+    if (level !== undefined && !isEffort(level)) return { error: `${token}: effort must be one of ${EFFORTS.join(', ')}` }
     const member = resolveToken(name.toLowerCase(), config, catalog)
-    if (!member) return { error: `bilinmeyen üye: ${name}. Mevcut: ${modelList(config, catalog)}` }
+    if (!member) return { error: `unknown member: ${name}. Available: ${modelList(config, catalog)}` }
     if (!out.some(m => m.id === member.id)) out.push(level ? { ...member, effort: level } : member)
   }
-  return out.length ? { members: out } : { error: 'üye listesi boş' }
+  return out.length ? { members: out } : { error: 'the member list is empty' }
 }
 
 /** Every name a meeting accepts, in full, for the tool description and /council help. */
 export function modelList(config: readonly MemberConfig[], catalog: Catalog): string {
-  const cfg = config.map(m => `${m.id}=${m.model}${m.chair ? ' (başkan)' : ''}`).join(', ')
-  return `konfig üyeleri: ${cfg} · Claude: ${catalog.claude.join(', ')} · Codex ("codex" = ilki): ${catalog.codex.map(c => c.slug).join(', ') || '(liste okunamadı)'}`
+  const cfg = config.map(m => `${m.id}=${m.model}${m.chair ? ' (chair)' : ''}`).join(', ')
+  return `config members: ${cfg} · Claude: ${catalog.claude.join(', ')} · Codex ("codex" = the first): ${catalog.codex.map(c => c.slug).join(', ') || '(could not read the list)'}`
 }
 
 // ---- time budget ----
@@ -300,12 +296,12 @@ export const isConverged = (rankings: readonly string[][]): boolean => rankings.
 export function clockLine(st: CouncilState, now: number): string | null {
   if (!st.id) return null
   const parts: string[] = []
-  if (st.round > 0) parts.push(`tur ${st.round}`)
+  if (st.round > 0) parts.push(`round ${st.round}`)
   if (st.budgetMs !== null && st.startedAt !== null) {
     const left = Math.max(0, st.budgetMs - (now - st.startedAt))
     const isLive = st.stage !== 'done' && st.stage !== 'failed'
     const mmss = `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`
-    parts.push(isLive ? `kalan ${mmss} / ${st.budgetMs / 60000} dk` : `bütçe ${st.budgetMs / 60000} dk`)
+    parts.push(isLive ? `${mmss} left of ${st.budgetMs / 60000} min` : `budget ${st.budgetMs / 60000} min`)
   }
   if (st.effort) parts.push(`effort ${st.effort}`)
   return parts.length ? parts.join(' · ') : null

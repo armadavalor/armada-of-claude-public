@@ -3,11 +3,11 @@ export type CacheState = {
   tokens: number
   warnedAt: number
   tick: number
-  /** Sıcak tut anahtarı ($.store'dan yüklenir, oturumlar arası kalır). */
+  /** Keep-warm switch; lasts for this session only. */
   keepWarm: boolean
-  /** Son gerçek turdan beri gönderilen otomatik tazeleme sayısı. */
+  /** Automatic refreshes sent since the last real turn. */
   pings: number
-  /** Tazeleme gönderildi, turu henüz bitmedi. */
+  /** A refresh was sent and its turn has not finished yet. */
   pingPending: boolean
 }
 

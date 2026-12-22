@@ -1,2 +1,2 @@
-# ripgrep/Grep bu klasörleri aramaz (Glob saygı göstermez; kural CLAUDE.md'de).
-_arsiv/
+# ripgrep/Grep skip these folders (Glob does not honour this; the rule is in CLAUDE.md).
+_archive/

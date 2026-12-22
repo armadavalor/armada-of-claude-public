@@ -1,5 +1,5 @@
 {
-  "_comment": "Claude Pro $20. Ana oturum opus (medium); kod disi is sonnet/haiku. Subagent ve /loop pratikte kapali (README). autoCompact 250k: Pro kotasi dar, her tur cache okumasi pencereyle buyur; esik yine taban+40k ustunde.",
+  "_comment": "Claude Pro $20. Main session opus (medium); non-code work goes to sonnet/haiku. Subagents and /loop are off in practice (README). autoCompact 250k: the Pro quota is tight and the cache read on every turn grows with the window; the threshold is still above baseline+40k.",
   "model": "opus",
   "effortLevel": null,
   "autoCompactWindow": 250000,
