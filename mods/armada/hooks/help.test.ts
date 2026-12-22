@@ -63,7 +63,8 @@ test('helpText lists the flow and groups; Mods only when a mod command is loaded
 })
 
 test('no command takes the name of a skill the kit installs: the engine refuses it', () => {
-  // "/tempo" is a skill of the kit: a refused name once took the version label and the timer down with it
-  expect(HELP_ITEMS.map(i => i.fill)).not.toContain('/tempo')
-  expect(HELP_ITEMS.map(i => i.fill)).toContain('/brake')
+  // "/tempo" refused: it is a skill of the kit; the version label and the timer went down with it
+  const registered = HELP_ITEMS.filter(i => i.group === 'Armada').map(i => i.fill)
+  expect(registered).not.toContain('/tempo')
+  expect(registered).toContain('/brake')
 })

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { addToLayer, classifySkills, claudeQuota, effectiveProjects, dailyTotal, fmtTokens, isKitBehind, kitLines, kitSkillNames, kitSyncToast, kitSyncable, kitVersionLabel, liveLimits, optionList, parseKitCheck, parseCodexAppServer, parseCodexLine, parseDailySeries, parseDailyUsage, parseGitStatus, parseLastCommit, parseProjectInput, parseProjects, projectForCwd, providerTotal, removeFromLayer, skillSummary, withToday } from './lib'
+import { addToLayer, classifySkills, claudeQuota, effectiveProjects, dailyTotal, fmtTokens, isKitBehind, kitLines, kitSkillNames, kitSyncToast, kitSyncable, kitVersionLabel, liveLimits, optionList, parseAgyUsage, parseKitCheck, parseCodexAppServer, parseCodexLine, parseDailySeries, parseDailyUsage, parseGitStatus, parseLastCommit, parseProjectInput, parseProjects, projectForCwd, providerTotal, removeFromLayer, skillSummary, withToday } from './lib'
 
 // Windows-style path without backslash escapes in source.
 const win = (path: string) => path.split('/').join(String.fromCharCode(92))
@@ -25,6 +25,18 @@ test('parseCodexLine maps windows', () => {
   expect(row?.windows[0]?.resetsAt).toBe(1_800_000_000_000)
   expect(parseCodexLine('{"x":1}')).toBe(null)
   expect(parseCodexLine('not json')).toBe(null)
+})
+
+test('parseAgyUsage turns what remains into what is used; per window the fullest group counts', () => {
+  const bucket = (window: string, remaining_fraction: number) => ({ id: window, window, remaining_fraction, reset_time: '2026-12-24T19:19:48Z' })
+  const out = JSON.stringify({ command: { name: 'usage', data: { groups: [{ buckets: [bucket('weekly', 1), bucket('5h', 0.75)] }, { buckets: [bucket('weekly', 0.5)] }] } } })
+  const resetsAt = Date.parse('2026-12-24T19:19:48Z')
+  expect(parseAgyUsage(out, 42)).toEqual({ provider: 'Antigravity', asOf: 42, missing: null, windows: [
+    { label: '5-hour', percentUsed: 25, resetsAt }, { label: 'weekly', percentUsed: 50, resetsAt },
+  ] })
+  expect(parseAgyUsage('Please sign in', 1)).toBe(null)
+  expect(parseAgyUsage('{"error":"x"}', 1)).toBe(null)
+  expect(parseAgyUsage('null', 1)).toBe(null)
 })
 
 test('parseCodexAppServer reads the rateLimits/read answer, stamped now', () => {

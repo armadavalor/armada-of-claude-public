@@ -2,9 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { DailyUsage, DaySpend, FirstStep, Note, ProjectRow, QuotaRow, UsageHistory } from '../types'
-import { helpBlock, kitBlock, layoutOf, nameColumn, otherQuotaBlock, overview, projectCard, projectSummary, skillsBlock, trendRow, usageBlock } from './cards'
-import { type Alerts, alertState, alertToasts, calm, chip, claudeTempo, section, shortModel } from './viz'
-import { suggestionRow } from './brief'
+import { header, layoutOf, projectsCard, quotaCards, spendCard, suggestionCard, toolCards, toolRow } from './cards'
+import { type Alerts, alertState, alertToasts, claudeTempo } from './viz'
 import { isYoung, readCache, refreshCached } from './cache'
 import type { Source } from './cache'
 import { withBar } from './bar'
@@ -25,6 +24,7 @@ import {
   effectiveProjects,
   fmtTokens,
   liveLimits,
+  parseAgyUsage,
   parseCodexAppServer,
   parseCodexLine,
   parseDailySeries,
@@ -37,8 +37,6 @@ import {
   parseLastCommit,
   parseProjectInput,
   parseProjects,
-  isKitBehind,
-  kitVersionLabel,
   projectForCwd,
   relTime,
   removeFromLayer,
@@ -72,7 +70,6 @@ import type { GitFacts } from './memory'
 
 import { configDir, fileExists, isTempoOff, joinPath, readText, run, runMemory, tempoFlagPath } from './io'
 import type { Api, RunResult } from './io'
-import { auditBlock } from './auditCard'
 import { auditText, loadAuditView, reportPath, runAudit } from './auditIo'
 import type { AuditView } from './auditIo'
 
@@ -80,12 +77,15 @@ const PANE = 'armada'
 const TITLE = 'Armada of Claude'
 /** Pane width until the surface has measured. */
 const DEFAULT_COLUMNS = 80
-const NO_PROJECTS = 'no projects: “+ Add project” in the Projects section (or claude plugin configure armada@inline)'
+const NO_PROJECTS = 'no projects: “+ Add project” on the Projects card (or claude plugin configure armada@inline)'
 const HUB_CLOSED = 'Hub panel closed; /hub opens it again.'
 const REFRESH_MS = 5 * 60_000
 /** How long a shared value counts as new. Just under REFRESH_MS, so an open hub reads again on every tick. */
 const PROJECTS_FRESH_MS = 4 * 60_000
 const CODEX_FRESH_MS = 4 * 60_000
+/** Starts the Antigravity CLI for some seconds, for a limit that moves by the week. */
+const AGY_FRESH_MS = 15 * 60_000
+const AGY_TIMEOUT_MS = 20_000
 /** Reads every transcript touched today (seconds of disk work): not on every tick. */
 const USAGE_FRESH_MS = 10 * 60_000
 const KIT_FRESH_MS = 30 * 60_000
@@ -334,8 +334,6 @@ async function closeAdd($: Api): Promise<void> {
 }
 
 const QUOTA_ORDER = ['Claude', 'Codex', 'Antigravity']
-/** Shown as is: Antigravity keeps no quota on this machine. */
-const ANTIGRAVITY: QuotaRow = { provider: 'Antigravity', windows: [], asOf: null, missing: 'no local quota source yet' }
 
 async function putQuota($: Api, row: QuotaRow): Promise<void> {
   await update($, quotas, rows => [...rows.filter(r => r.provider !== row.provider), row]
@@ -370,6 +368,17 @@ const codexSource = ($: Api): Source<QuotaRow> => ({
 async function refreshCodex($: Api, isForced = false): Promise<number> {
   return refreshCached($, codexSource($), isForced)
 }
+
+/** `agy usage` spends no tokens. Null, so no card, where the CLI is not installed or signed out. */
+const agySource = ($: Api): Source<QuotaRow> => ({
+  key: 'agy',
+  isFresh: (e, now) => isYoung(e.at, now, AGY_FRESH_MS),
+  load: async () => {
+    const res = await run($, ['agy', 'usage', '--json'], AGY_TIMEOUT_MS)
+    return res.ok ? parseAgyUsage(res.out, await $.clock.now()) : null
+  },
+  show: row => putQuota($, row),
+})
 
 type ProjectsRead = { readonly signature: string; readonly rows: ProjectRow[] }
 
@@ -421,12 +430,11 @@ async function refreshTrend($: Api): Promise<number> {
 /** Hub open, tick while open, or ↻ (`isForced`): each source draws its last shared value at once and its new one when it lands. */
 async function refreshHub($: Api, optionEntries: readonly string[], isForced = false): Promise<void> {
   await update($, isRefreshing, () => true)
-  await putQuota($, ANTIGRAVITY)
   // Up to two minutes once a day: nothing waits for it.
   void refreshTrend($).catch(() => undefined)
   const [usageAt, projectsAt] = await Promise.allSettled([
     refreshUsage($, isForced), refreshProjects($, optionEntries, isForced),
-    refreshClaude($), refreshCodex($, isForced), refreshKit($, isForced), refreshAuditMetrics($),
+    refreshClaude($), refreshCodex($, isForced), refreshCached($, agySource($), isForced), refreshKit($, isForced), refreshAuditMetrics($),
   ])
   const ats = [usageAt, projectsAt].map(r => (r.status === 'fulfilled' ? r.value : 0)).filter(at => at > 0)
   const now = await $.clock.now()
@@ -442,14 +450,6 @@ async function isHubUp($: Api): Promise<boolean> {
 async function tick($: Api, optionEntries: readonly string[]): Promise<void> {
   await syncTempo($)
   if (await isHubUp($)) await refreshHub($, optionEntries)
-  else await refreshClaude($)
-}
-
-const LIVE_QUOTAS = new Set(['Claude', 'Codex'])
-
-/** ↻ on one quota row: re-reads only that provider, the rest of the hub stays as it is. */
-async function refreshQuota($: Api, provider: string) {
-  if (provider === 'Codex') await refreshCodex($, true)
   else await refreshClaude($)
 }
 
@@ -737,12 +737,6 @@ async function setSection($: Api, id: string, open: (was: boolean) => boolean): 
   })
   await $.store.set(SECTIONS_STORE_KEY, ids)
   if (id === 'audit') await refreshAuditMetrics($)
-}
-
-/** Header kit version as a chip: green when installed matches the kit, amber when Update kit is due. */
-const versionChip = (el: Parameters<typeof chip>[0], kit: KitStatus | null) => {
-  const label = kitVersionLabel(kit)
-  return label ? chip(el, label, isKitBehind(kit) ? 'warning' : 'success') : null
 }
 
 type KitScan = { readonly stamp: string; readonly status: KitStatus }
@@ -1211,15 +1205,14 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const el = $.ui.resolve(e)
-    const { Box, Text, Button } = el
+    const { Box, Button, Text } = el
     const kit = await read($, kitStatus)
-    const name = [<Text bold>{TITLE}</Text>, versionChip(el, kit)]
+    const layout = layoutOf(e.props.bodyColumns || DEFAULT_COLUMNS, e.surface !== 'terminal')
     // A dialog or search has the keys: show only the title line, nothing pressable under it.
-    if (e.props.isPromptCovered) return <Box paddingX={1} gap={1}>{name}</Box>
+    if (e.props.isPromptCovered) return <Box paddingX={1}>{header(el, layout, { kit, state: '' }, null)}</Box>
     // shortcut: the mobile surface has no Input, so no add form there; upgrade when it gets one.
     const Input = 'Input' in el ? el.Input : null
     const now = await $.clock.now()
-    const layout = layoutOf(e.props.bodyColumns || DEFAULT_COLUMNS, e.surface !== 'terminal')
     const [qs, rows, at, isBusy, isTempoOffNow, total, isAdding, addError] = await Promise.all([
       read($, quotas), read($, projects), read($, refreshedAt), read($, isRefreshing), read($, tempoOff),
       read($, projectTotal), read($, projectAddOpen), read($, projectError),
@@ -1231,63 +1224,39 @@ export const register: Register = (on, options) => {
     const isOpen = (id: string) => openIds.includes(id)
     const flip = (id: string) => () => void setSection($, id, was => !was)
     const flipIn = (ids: string[], id: string) => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
-    const toggle = (id: string) => () => void update($, openProjects, ids => flipIn(ids, id))
-    const toggleUsage = (id: string) => () => void update($, openUsage, ids => flipIn(ids, id))
     const dayTotal = spent ? dailyTotal(spent.providers) : 0
-    const fill = (text: string) => void $.prompt.fill({ text, mode: 'replace' })
     const config = audit && isOpen('audit') ? await configDir($) : ''
-    const auditPaths = audit && config ? [reportPath(config, audit.week.span.key), reportPath(config, audit.month.span.key)] : []
-    const model = await $.session.model().catch(() => '')
+    const paths = audit && config ? [reportPath(config, audit.week.span.key), reportPath(config, audit.month.span.key)] : []
     const age = isBusy ? 'refreshing…' : at ? relTime(at, now) : ''
-    const names = nameColumn(rows)
+    const state = [isTempoOffNow ? 'tempo off' : '', age].filter(Boolean).join(' · ')
+    const system = { kit, skills: skillRows, audit, paths, metrics }
     return (
-      <Box flexDirection="column" gap={1} paddingX={1}>
-        <Box key="head" justifyContent="space-between" flexWrap="wrap" columnGap={2}>
-          <Box gap={1}>
-            {name}
-            {model && !layout.isNarrow ? <Text dimColor wrap="truncate-end">{shortModel(model)}</Text> : null}
-            {age ? <Text dimColor>{age}</Text> : null}
-          </Box>
-          <Box columnGap={1} flexWrap="wrap">
-            <Button key="refresh" hotkey="r" label="Refresh" onPress={() => refreshHub($, optionEntries, true)} />
-            <Button key="kit-update" label="Update kit" variant={isKitBehind(kit) ? 'primary' : undefined} onPress={() => void updateKit($)} />
-            <Button key="help" hotkey="k" label="Commands" variant={isOpen('help') ? 'primary' : undefined} onPress={flip('help')} />
-          </Box>
-        </Box>
-        {suggestionRow(el, s, {
+      <Box flexDirection="column" paddingX={1} rowGap={layout.isGraphic ? 1 : 0}>
+        {header(el, layout, { kit, state }, () => refreshHub($, optionEntries, true))}
+        {suggestionCard(el, layout, s, {
           apply: () => { if (s) void settle($, s, 'apply') },
           skip: () => { if (s) void settle($, s, 'skip') },
         })}
-        {isOpen('help') ? helpBlock(el, helpItems(loaded), fill, flip('help')) : null}
-        {overview(el, qs, claudeTempo(qs, now, isTempoOffNow), now, layout, isTempoOffNow, () => void refreshQuota($, 'Claude'))}
-        <Box key="sections" flexDirection="column">
-          {section(el, 'usage', 'Spend', spent
-            ? [
-                <Box key="today" flexShrink={0}><Text>{`today ${fmtTokens(dayTotal)}`}<Text dimColor>{layout.isNarrow ? '' : ' tokens'}</Text></Text></Box>,
-                history ? trendRow(el, withToday(history.days, spent.date, dayTotal), layout) : null,
-              ]
-            : at && !isBusy ? 'unreadable (needs node)' : 'reading…', isOpen('usage'), flip('usage'),
-            spent ? spent.providers.map(p => usageBlock(el, p, dayTotal, now, layout.isNarrow, openedUsage.includes(p.provider), toggleUsage(p.provider))) : [])}
-          {section(el, 'projects', 'Projects', rows.length ? projectSummary(el, rows) : total === 0 ? 'no projects' : 'reading…', isOpen('projects'), flip('projects'), [
-            ...rows.map(r => projectCard(el, r, now, layout, names, openedRows.includes(r.id), toggle(r.id), () => void removeProject($, optionEntries, r.id, r.name))),
-            rows.length === 0 && total === 0 ? calm(el, 'projects-none', NO_PROJECTS) : null,
-            !Input
-              ? null
-              : isAdding
-              ? (
-                  <Box key="proj-add-form" gap={1}>
-                    <Input key="proj-add-input" placeholder="Name=Path  (e.g. Game=D:/game)" autoFocus submitLabel="add" onSubmit={(text: string) => void addProject($, optionEntries, text)} />
-                    <Button key="proj-add-cancel" plain label="Cancel" onPress={() => void closeAdd($)} />
-                  </Box>
-                )
-              : <Button key="proj-add" plain dimColor label="+ Add project" onPress={() => void update($, projectAddOpen, () => true)} />,
-            addError ? <Text key="proj-add-error" color="error">{addError}</Text> : null,
-          ])}
-          {otherQuotaBlock(el, qs, now, layout, isOpen('quotas'), flip('quotas'), provider => (LIVE_QUOTAS.has(provider) ? () => void refreshQuota($, provider) : undefined))}
-          {kitBlock(el, kit, isOpen('kit'), flip('kit'), () => void syncKit($))}
-          {skillsBlock(el, skillRows, isOpen('skills'), flip('skills'))}
-          {auditBlock(el, audit, isOpen('audit'), auditPaths, flip('audit'), metrics)}
-        </Box>
+        {quotaCards(el, layout, qs, claudeTempo(qs, now, isTempoOffNow), now, isTempoOffNow)}
+        {spendCard(el, layout, spent ? spent.providers : null, dayTotal, spent && history ? withToday(history.days, spent.date, dayTotal) : [], at && !isBusy ? 'unreadable (needs node)' : 'reading…', now, openedUsage, id => () => void update($, openUsage, ids => flipIn(ids, id)))}
+        {projectsCard(el, layout, rows, total === 0 ? NO_PROJECTS : 'reading…', now, openedRows, {
+          toggle: id => () => void update($, openProjects, ids => flipIn(ids, id)),
+          remove: r => () => void removeProject($, optionEntries, r.id, r.name),
+          add: Input && !isAdding ? () => void update($, projectAddOpen, () => true) : null,
+        })}
+        {Input && isAdding ? (
+          <Box key="proj-add-form" gap={1} paddingX={2}>
+            <Input key="proj-add-input" placeholder="Name=Path  (e.g. Game=D:/game)" autoFocus submitLabel="add" onSubmit={(text: string) => void addProject($, optionEntries, text)} />
+            <Button key="proj-add-cancel" plain label="Cancel" onPress={() => void closeAdd($)} />
+          </Box>
+        ) : null}
+        {addError ? <Box key="proj-add-error" paddingX={2}><Text color="error">{addError}</Text></Box> : null}
+        {toolRow(el, layout, system, isOpen, flip)}
+        {toolCards(el, layout, system, isOpen('help') ? helpItems(loaded) : [], isOpen, {
+          sync: () => void syncKit($),
+          update: () => void updateKit($),
+          pick: text => void $.prompt.fill({ text, mode: 'replace' }),
+        })}
       </Box>
     )
   })

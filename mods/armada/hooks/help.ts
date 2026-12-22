@@ -1,6 +1,6 @@
 // Command guide shown in the pane (Commands) and by /armada. Pure data + text, no engine access.
 
-export type HelpGroup = 'Armada' | 'Mods' | 'Session'
+export type HelpGroup = 'Armada' | 'Mods' | 'Skills' | 'Session'
 
 export type HelpItem = {
   /** What the person types; also what a pane press puts in the prompt box. */
@@ -36,17 +36,30 @@ export const HELP_ITEMS: readonly HelpItem[] = [
   { group: 'Armada', command: '/learn-from <source>', when: 'make a playbook skill with minute references from a channel/list/collection', fill: '/learn-from ' },
   { group: 'Armada', command: '/insta-saved', when: 'scan an Instagram collection · what did I save this week', fill: '/insta-saved ' },
   { group: 'Armada', command: '/init-memory <direction>', when: 'set up memory in a new repo (once per repo)', fill: '/init-memory ' },
+  { group: 'Skills', command: '/tempo', when: 'weekly limit decision, context base, connectors on/off', fill: '/tempo' },
+  { group: 'Skills', command: '/model-routing', when: 'which model and effort for which work', fill: '/model-routing' },
+  { group: 'Skills', command: '/project-memory', when: 'rules for the decision, handoff and canonical files', fill: '/project-memory' },
+  { group: 'Skills', command: '/grill-me', when: 'test your plan with questions', fill: '/grill-me ' },
+  { group: 'Skills', command: '/research-router', when: 'pick the right source and tool for research', fill: '/research-router ' },
+  { group: 'Skills', command: '/armada-watch <link>', when: 'watch, transcribe and sum up a video', fill: '/armada-watch ' },
+  { group: 'Skills', command: '/codex-worker <task>', when: 'hand work to the Codex quota', fill: '/codex-worker ' },
+  { group: 'Skills', command: '/agy-worker <task>', when: 'hand work to the Antigravity quota', fill: '/agy-worker ' },
+  { group: 'Skills', command: '/tool-routes <tool>', when: 'setup path and pitfalls of outside tools', fill: '/tool-routes ' },
+  { group: 'Skills', command: '/rea <file>', when: 'reverse engineering: app, dll, apk, site', fill: '/rea ' },
+  { group: 'Skills', command: '/install-anti-slop', when: 'add anti-slop lint rules to a repo', fill: '/install-anti-slop' },
   { group: 'Session', command: '/clear', when: 'task done → new task, clean context', fill: '/clear' },
   { group: 'Session', command: '/context', when: 'see the context before a big task', fill: '/context' },
   { group: 'Session', command: '/btw <question>', when: 'cheap question without tools, leaves the history alone', fill: '/btw ' },
   { group: 'Session', command: '/effort high', when: 'one hard task; then /effort medium', fill: '/effort high' },
   { group: 'Session', command: '/compact <what to keep>', when: 'only if the work must go on in the same context', fill: '/compact ' },
+  { group: 'Session', command: '/code-review high', when: 'hunt for bugs in the change before a commit', fill: '/code-review high' },
+  { group: 'Session', command: '/simplify', when: 'simplify the changed code', fill: '/simplify' },
+  { group: 'Session', command: '/loop 10m <task>', when: 'repeat work at an interval', fill: '/loop 10m ' },
   { group: 'Session', command: 'Esc Esc', when: 'wrong output: rewind, fix the prompt' },
   { group: 'Session', command: '!command', when: 'quick shell output (no model turn)' },
 ]
 
-
-export const HELP_GROUPS: readonly HelpGroup[] = ['Armada', 'Mods', 'Session']
+export const HELP_GROUPS: readonly HelpGroup[] = ['Armada', 'Mods', 'Skills', 'Session']
 
 const commandName = (i: HelpItem): string => i.command.replace(/^\//, '').split(' ')[0] ?? ''
 const OWN_NAMES: ReadonlySet<string> = new Set(HELP_ITEMS.map(commandName))

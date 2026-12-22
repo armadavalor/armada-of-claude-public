@@ -48,10 +48,10 @@ test('no report yet: the pane shows no Audit row', async ($, on) => {
   seedState(on, { audit: null })
   const ui = await mountPane($)
   expect(await ui.find({ type: 'Button', key: 'sec:audit' })).toBeUndefined()
-  expect(await ui.find({ text: /Audit/ })).toBeUndefined()
+  expect(await ui.find({ text: /audit/i })).toBeUndefined()
 })
 
-test('closed Audit section shows the week as its summary; detail opens only on press', async ($, on) => {
+test('Audit starts closed; a press opens the week and the month', async ($, on) => {
   const live: Record<string, unknown> = { audit: VIEW, openSections: [] }
   seedState(on, live)
   on('env.get', ($, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? 'C:/cfg' : undefined }))
@@ -59,13 +59,13 @@ test('closed Audit section shows the week as its summary; detail opens only on p
   on('store.keys', () => ({ value: ['habit:s:a'] }))
   on('store.get', ($, e) => ({ value: e.key === 'habit:s:a' ? { id: 'a', startedAt: NOW - 1000, turns: 3, peakTokens: 140_000, firstTurnTokens: 104_000, autoCompacts: 1, model: 'opus', commands: {} } : undefined }))
   const ui = await mountPane($)
-  expect(await ui.find({ text: 'week: product 62% · tool 38% · repeated lessons 2' })).toBeDefined()
-  expect(await ui.find({ text: /^month:/ })).toBeUndefined()
+  expect(await ui.find({ text: /week: product/ })).toBeUndefined()
   await ui.press({ key: 'sec:audit' })
   expect(live.openSections).toEqual(['audit'])
-  expect(await ui.find({ text: /^month: product 70% · tool 30%/ })).toBeDefined()
+  expect(await ui.find({ text: /week: product 62% · tool 38% · repeated lessons 2/ })).toBeDefined()
+  expect(await ui.find({ text: /month: product 70% · tool 30%/ })).toBeDefined()
   expect(await ui.find({ text: /C:\/cfg\/armada\/audit\/2026-W43\.md/ })).toBeDefined()
-  expect(await ui.find({ text: 'K1 first-turn base avg 104k · K2 auto-compacts/session 1.0 (7d, 1 session)' })).toBeDefined()
+  expect(await ui.find({ text: /K1 first-turn base avg 104k · K2 auto-compacts\/session 1\.0/ })).toBeDefined()
 })
 
 test('/audit falls back to the last report when a new one cannot be written', async ($, on) => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.35
+- `armada` 0.21.0, new hub: flat dark cards in the kit's green. Each provider (Claude, Codex, Antigravity) has its own quota card with its mark and a usage ring; one, two or three cards share the row, one without numbers takes no room, and a narrow pane stacks them. Kit, skills, Audit and Commands are icon buttons that open their own card.
+- The Antigravity weekly quota is read now, without spending tokens.
+- The command guide gained 14 missing commands and a Skills group.
+- Scrolling with a card open no longer throws the pane back up.
+
 ## 1.34
 - **Everything is in English now**: rules, skills, commands, file names, panel text. Claude still answers in your language.
 - Renamed: `/devir`→`/handoff`, `/kontrol`→`/check`, `/kur`→`/init-memory`, `/oneriler`→`/suggestions`, `/denetim`→`/audit`, `/temizlik`→`/cleanup`, `/ogren`→`/learn-from`, `/insta-kayit`→`/insta-saved`, `/silme-onay`→`/approve-delete`, `/donanim`→`/hardware`, `/kovan`→`/hive`, `/armada-tema`→`/armada-theme`; `docs/DEVIR|KARARLAR|KANONIK|DERSLER.md`→`HANDOFF|DECISIONS|CANONICAL|LESSONS.md`, `_arsiv/`→`_archive/`; `hafiza/hafiza.ps1 kur|kontrol`→`project-memory/project-memory.ps1 init|check`; `FREN`→`BRAKE`.

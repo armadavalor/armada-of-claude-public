@@ -28,6 +28,7 @@ function fakeKit(on: On, porcelain: string, platform: 'windows' | 'macos' = 'win
 
 const pressUpdate = async ($: Parameters<TestFn>[0]) => {
   const ui = await $.ui.mount({ plugin: 'armada', surface: 'terminal', component: 'Pane', props: paneProps, requestId: 'armada' })
+  await ui.press({ key: 'sec:kit' })
   await ui.press({ key: 'kit-update' })
 }
 

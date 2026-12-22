@@ -171,6 +171,31 @@ type AppServerWindow = { usedPercent?: number; windowDurationMins?: number | nul
  * Parses `codex app-server` stdout: the `account/rateLimits/read` answer (id 2) is live,
  * fetched from the account just now, so it is stamped `now`, not with a session's time.
  */
+type AgyBucket = { window?: string; remaining_fraction?: number; reset_time?: string }
+const AGY_WINDOWS: Readonly<Record<string, string>> = { weekly: 'weekly', daily: '24-hour', '5h': '5-hour', five_hour: '5-hour' }
+
+/** `agy usage --json`. Model groups have limits of their own: per window the fullest one counts. Null when there is no answer to read. */
+export const parseAgyUsage = (stdout: string, now: number): QuotaRow | null => {
+  let msg: { command?: { data?: { groups?: { buckets?: AgyBucket[] }[] } } } | null
+  try {
+    msg = JSON.parse(stdout)
+  } catch {
+    return null
+  }
+  const groups = msg?.command?.data?.groups
+  if (!Array.isArray(groups)) return null
+  const byLabel = new Map<string, QuotaWindow>()
+  for (const b of groups.flatMap(g => g.buckets ?? [])) {
+    if (typeof b.remaining_fraction !== 'number') continue
+    const label = AGY_WINDOWS[b.window ?? ''] ?? b.window ?? 'quota'
+    const at = Date.parse(b.reset_time ?? '')
+    const w = { label, percentUsed: Math.min(100, Math.max(0, (1 - b.remaining_fraction) * 100)), resetsAt: Number.isNaN(at) ? null : at }
+    if (w.percentUsed >= (byLabel.get(label)?.percentUsed ?? -1)) byLabel.set(label, w)
+  }
+  const windows = [...byLabel.values()].sort((a, b) => Number(a.label === 'weekly') - Number(b.label === 'weekly'))
+  return { provider: 'Antigravity', windows, asOf: now, missing: windows.length === 0 ? 'no rate data' : null }
+}
+
 export const parseCodexAppServer = (stdout: string, now: number): QuotaRow | null => {
   for (const line of stdout.split('\n')) {
     let msg: { id?: number; result?: { rateLimits?: { primary?: AppServerWindow | null; secondary?: AppServerWindow | null } } }

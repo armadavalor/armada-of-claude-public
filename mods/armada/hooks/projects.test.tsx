@@ -33,7 +33,7 @@ test('add form takes Name=Path, shows the project, and keeps it in the store', O
   await ui.press({ key: 'proj-add' })
   await ui.input({ key: 'proj-add-input', text: 'Game=D:/game' })
   expect(mem.projectsAdded).toEqual(['Game=D:/game'])
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:game' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'proj:game' })).toBeDefined()
   expect(await ui.find({ type: 'Button', key: 'proj-add' })).toBeDefined()
 })
 
@@ -41,7 +41,7 @@ test('a stored added project is in the card after a new mount', OPTIONS, async (
   fakeHost(on, { projectsAdded: ['Game=D:/game'] }, ['D:/game'])
   const ui = await mount($)
   await ui.press({ key: 'refresh' })
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:game' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'proj:game' })).toBeDefined()
 })
 
 for (const [name, text, error] of [
@@ -65,9 +65,10 @@ test('remove of an added project drops it from projectsAdded after confirmation'
   fakeHost(on, mem, ['D:/game'])
   const ui = await mount($)
   await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'proj:game' })
   await ui.press({ key: 'proj-rm:game' })
   expect(mem.projectsAdded).toEqual([])
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:game' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'proj:game' })).toBeUndefined()
 })
 
 test('remove of an option project hides its id and keeps it gone', OPTIONS, async ($, on) => {
@@ -75,10 +76,11 @@ test('remove of an option project hides its id and keeps it gone', OPTIONS, asyn
   fakeHost(on, mem, [])
   const ui = await mount($)
   await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'proj:mytool' })
   await ui.press({ key: 'proj-rm:mytool' })
   expect(mem.projectsHidden).toEqual(['mytool'])
   await ui.press({ key: 'refresh' })
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:mytool' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'proj:mytool' })).toBeUndefined()
 })
 
 test('cancelling the confirmation keeps the project', OPTIONS, async ($, on) => {
@@ -86,9 +88,10 @@ test('cancelling the confirmation keeps the project', OPTIONS, async ($, on) => 
   fakeHost(on, mem, [], 'Cancel')
   const ui = await mount($)
   await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'proj:mytool' })
   await ui.press({ key: 'proj-rm:mytool' })
   expect(mem.projectsHidden).toBeUndefined()
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:mytool' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'proj:mytool' })).toBeDefined()
 })
 
 test('re-adding a hidden option project un-hides it', OPTIONS, async ($, on) => {
@@ -98,5 +101,5 @@ test('re-adding a hidden option project un-hides it', OPTIONS, async ($, on) => 
   await ui.press({ key: 'proj-add' })
   await ui.input({ key: 'proj-add-input', text: 'MyTool=C:/dev/MyTool' })
   expect(mem.projectsHidden).toEqual([])
-  expect(await ui.find({ type: 'Button', key: 'proj-rm:mytool' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'proj:mytool' })).toBeDefined()
 })

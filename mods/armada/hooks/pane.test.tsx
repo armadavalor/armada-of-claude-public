@@ -27,7 +27,7 @@ const ROWS: ProjectRow[] = [
 ]
 
 const KIT = { version: '2026.10.2', installed: '2026.10.1', drift: 0, review: 0 }
-const OPEN_ALL = ['kit', 'quotas', 'usage', 'projects', 'audit']
+const OPEN_ALL = ['kit', 'audit']
 const SEEDED: Record<string, unknown> = { projects: ROWS, quotas: QUOTAS, refreshedAt: NOW, kitStatus: KIT, openSections: OPEN_ALL }
 const HELP_SEEDED: Record<string, unknown> = { ...SEEDED, openSections: [...OPEN_ALL, 'help'] }
 const CONFIGURED = { options: { projects: ['MyTool=C:/dev/MyTool', 'Game=C:/dev/Game'] } }
@@ -35,19 +35,15 @@ const CONFIGURED = { options: { projects: ['MyTool=C:/dev/MyTool', 'Game=C:/dev/
 for (const surface of SURFACES) {
   test(`pane draws loading state on ${surface}`, async ($, on) => {
     on('clock.now', () => ({ value: NOW }))
-    on('state.get', { plugin: 'armada' }, ($, e, next) =>
-      e.key === 'openSections' ? { value: { value: ['projects'], version: 1 } } : next(e),
-    )
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
-    expect(await ui.find({ text: 'Armada of Claude' })).toBeDefined()
+    expect(await ui.find({ key: 'header', text: /armada of Claude/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'refresh' })).toBeDefined()
-    expect((await ui.find({ type: 'Button', key: 'help' }))?.props.hotkey).toBe('k')
-    expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props.hotkey).toBe('r')
-    expect(await ui.find({ type: 'Button', key: 'kit-update' })).toBeDefined()
-    expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props.label).toBe('Refresh')
-    expect((await ui.find({ type: 'Button', key: 'kit-update' }))?.props.label).toBe('Update kit')
-    expect((await ui.find({ type: 'Button', key: 'help' }))?.props.label).toBe('Commands')
-    expect(await ui.find({ text: /plugin configure armada/ })).toBeDefined()
+    // A hotkey draws a keycap on the desktop: only the terminal gets them.
+    expect((await ui.find({ type: 'Button', key: 'sec:help' }))?.props.hotkey).toBe(surface === 'terminal' ? 'k' : undefined)
+    expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props.hotkey).toBe(surface === 'terminal' ? 'r' : undefined)
+    expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props.label).toBe('refresh')
+    expect((await ui.find({ type: 'Button', key: 'sec:help' }))?.props.label).toBe('Commands')
+    expect(await ui.find({ key: 'card:projects', text: /no projects/ })).toBeDefined()
   })
 
   test(`pane shows the command guide when toggled open on ${surface}`, async ($, on) => {
@@ -66,41 +62,18 @@ for (const surface of SURFACES) {
       e.key in SEEDED ? { value: { value: SEEDED[e.key], version: 1 } } : next(e),
     )
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
-    // Terminal draws the text gauge; desktop draws it as Svg (see the gauge tests below).
-    if (surface === 'terminal') expect(await ui.find({ text: /━+─+/ })).toBeDefined()
-    expect(await ui.find({ text: /72%/ })).toBeDefined()
-    // A provider with a live source gets its own refresh button (Claude's only once its numbers are old); Antigravity has none yet.
-    expect(await ui.find({ type: 'Button', key: 'quota:Codex' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'quota:Claude' })).toBeUndefined()
-    expect(await ui.find({ type: 'Button', key: 'quota:Antigravity' })).toBeUndefined()
+    expect(await ui.find({ key: 'card:quota:Claude', text: /72%/ })).toBeDefined()
+    expect(await ui.find({ key: 'card:quota:Codex', text: /31%/ })).toBeDefined()
+    // A provider without a source takes no room.
+    expect(await ui.find({ text: /antigravity|local quota source/i })).toBeUndefined()
     expect(await ui.find({ text: 'MyTool' })).toBeDefined()
-    expect(await ui.find({ text: /3 changed/ })).toBeDefined()
+    expect(await ui.find({ text: '3 changed' })).toBeDefined()
     expect(await ui.find({ text: 'not a git repo' })).toBeDefined()
     // Collapsed by default: one summary row, no note or commit detail.
     expect(await ui.find({ text: /tests are left/ })).toBeUndefined()
-    expect(await ui.find({ text: /last commit/ })).toBeUndefined()
+    expect(await ui.find({ text: /Last commit/ })).toBeUndefined()
     expect(await ui.find({ text: /v2026.10.1/ })).toBeDefined()
     expect(await ui.find({ text: /2026\.10\.2 is ready, this machine has 2026\.10\.1/ })).toBeDefined()
-  })
-
-  test(`quota gauges and status dots follow the surface on ${surface}`, CONFIGURED, async ($, on) => {
-    on('clock.now', () => ({ value: NOW }))
-    on('state.get', { plugin: 'armada' }, ($, e, next) =>
-      e.key in SEEDED ? { value: { value: SEEDED[e.key], version: 1 } } : next(e),
-    )
-    const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
-    const svgs = await ui.findAll({ type: 'Svg' })
-    const alts = svgs.map(s => String((s.props as { alt?: string }).alt))
-    // Desktop: one gauge per quota window + one status dot per project; terminal draws none.
-    expect(svgs).toHaveLength(surface === 'desktop' ? 4 : 0)
-    if (surface === 'desktop') {
-      expect(alts).toContain('Claude 5-hour: 72% used')
-      expect(alts.filter(a => a.startsWith('status:'))).toHaveLength(2)
-    }
-    // The text values stay readable on every surface.
-    expect(await ui.find({ text: /72%/ })).toBeDefined()
-    expect(await ui.find({ text: /3 changed/ })).toBeDefined()
-    expect(await ui.find({ text: /↑1 ↓0/ })).toBeDefined()
   })
 
   test(`project row opens and closes its detail on ${surface}`, CONFIGURED, async ($, on) => {
@@ -110,22 +83,13 @@ for (const surface of SURFACES) {
     )
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
     await ui.press({ key: 'proj:a' })
-    expect(await ui.find({ text: /last commit: feat: x/ })).toBeDefined()
+    expect(await ui.find({ text: /Last commit 2h ago: feat: x/ })).toBeDefined()
     expect(await ui.find({ text: /tests are left/ })).toBeDefined()
-    await ui.press({ key: 'proj:a' })
+    // On the desktop the open row has a key of its own, so the app cannot give it the focus back.
+    await ui.press({ key: surface === 'terminal' ? 'proj:a' : 'proj:a:open' })
     expect(await ui.find({ text: /tests are left/ })).toBeUndefined()
   })
 
-  test(`section titles and header badge draw on ${surface}`, CONFIGURED, async ($, on) => {
-    on('clock.now', () => ({ value: NOW }))
-    on('state.get', { plugin: 'armada' }, ($, e, next) =>
-      e.key in SEEDED ? { value: { value: SEEDED[e.key], version: 1 } } : next(e),
-    )
-    const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
-    expect(await ui.find({ key: 'title:quotas' })).toBeDefined()
-    expect(await ui.find({ key: 'title:projects' })).toBeDefined()
-    expect(await ui.find({ text: /2 projects · 1 changed · 1 unreadable/ })).toBeDefined()
-  })
 }
 
 const bandProps = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} }
@@ -213,20 +177,20 @@ const USAGE = {
 }
 
 for (const surface of SURFACES) {
-  test(`pane shows daily spend, sessions behind ▸ on ${surface}`, async ($, on) => {
+  test(`pane shows daily spend, sessions behind a press on ${surface}`, async ($, on) => {
     on('clock.now', () => ({ value: NOW }))
     const seeded: Record<string, unknown> = { ...SEEDED, dailyUsage: USAGE, openUsage: ['Claude'] }
     on('state.get', { plugin: 'armada' }, ($, e, next) =>
       e.key in seeded ? { value: { value: seeded[e.key], version: 1 } } : next(e),
     )
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
-    expect(await ui.find({ text: /today 3M/ })).toBeDefined()
-    expect(await ui.find({ text: '2.05M' })).toBeDefined()
+    expect(await ui.find({ key: 'card:spend', text: /3M/ })).toBeDefined()
+    expect(await ui.find({ text: 'Claude 2.05M' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'use:Claude' })).toBeDefined()
     // Claude is open: its session line shows; Codex is closed.
     expect(await ui.find({ text: /Panel work/ })).toBeDefined()
-    expect(await ui.find({ text: /tests ·/ })).toBeUndefined()
-    expect(await ui.find({ text: /no local usage record/ })).toBeDefined()
+    expect(await ui.find({ key: 'session:c1' })).toBeUndefined()
+    expect(await ui.find({ text: /antigravity/i })).toBeUndefined()
   })
 }
 
@@ -243,24 +207,13 @@ for (const surface of SURFACES) {
       e.key in seeded ? { value: { value: seeded[e.key], version: 1 } } : next(e),
     )
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
-    expect(await ui.find({ key: 'overview' })).toBeDefined()
-    expect(await ui.find({ text: 'caution' })).toBeDefined()
-    expect(await ui.find({ text: 'expected now 50%' })).toBeDefined()
-    if (surface === 'desktop') {
-      const alts = (await ui.findAll({ type: 'Svg' })).map(s => String((s.props as { alt?: string }).alt))
-      expect(alts).toContain('Claude weekly: 58% used · tempo 50%')
-    } else {
-      expect(await ui.find({ text: /━+┃/ })).toBeDefined()
-    }
+    expect(await ui.find({ text: /caution · expected 50%/ })).toBeDefined()
+    expect(await ui.find({ key: 'win:weekly', text: /Week.*58%/ })).toBeDefined()
   })
 
   test(`empty state is a calm line on ${surface}`, CONFIGURED, async ($, on) => {
     on('clock.now', () => ({ value: NOW }))
-    on('state.get', { plugin: 'armada' }, ($, e, next) =>
-      e.key === 'openSections' ? { value: { value: ['quotas'], version: 1 } } : next(e),
-    )
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
-    expect(await ui.find({ key: 'quotas-loading' })).toBeDefined()
     expect(await ui.find({ text: /reading quota/ })).toBeDefined()
   })
 }
@@ -278,7 +231,7 @@ for (const surface of SURFACES) {
     )
     const ui = await $.ui.mount({ plugin: 'armada', surface, component: 'Pane', props: paneProps, requestId: 'armada' })
     expect(await ui.find({ key: 'trend' })).toBeDefined()
-    expect(await ui.find({ text: /^7-day avg / })).toBeDefined()
+    expect(await ui.find({ key: 'trend', text: /7 days · average / })).toBeDefined()
     if (surface === 'desktop') {
       const alts = (await ui.findAll({ type: 'Svg' })).map(s => String((s.props as { alt?: string }).alt))
       expect(alts.some(a => a.startsWith('spend, last 7 days'))).toBe(true)
@@ -306,7 +259,7 @@ const memoryStore = (on: Parameters<Extract<Parameters<typeof test>[1], (...a: n
   on('store.keys', () => ({ value: Object.keys(mem) }))
 }
 
-test('hub sections start closed with a summary; a title press opens one and the store keeps it', CONFIGURED, async ($, on) => {
+test('tool cards start closed; a press opens the detail and the store keeps it', CONFIGURED, async ($, on) => {
   const mem: Record<string, unknown> = {}
   on('clock.now', () => ({ value: NOW }))
   memoryStore(on, mem)
@@ -315,13 +268,12 @@ test('hub sections start closed with a summary; a title press opens one and the 
     e.key in seeded ? { value: { value: seeded[e.key], version: 1 } } : next(e),
   )
   const ui = await $.ui.mount({ plugin: 'armada', surface: 'terminal', component: 'Pane', props: paneProps, requestId: 'armada' })
-  expect(await ui.find({ text: /2 projects · 1 changed · 1 unreadable/ })).toBeDefined()
-  expect(await ui.find({ text: 'MyTool' })).toBeUndefined()
-  await ui.press({ key: 'sec:projects' })
-  expect(await ui.find({ text: 'MyTool' })).toBeDefined()
-  expect(mem.openSections).toEqual(['projects'])
-  await ui.press({ key: 'sec:projects' })
-  expect(await ui.find({ text: 'MyTool' })).toBeUndefined()
+  expect(await ui.find({ key: 'card:kit' })).toBeUndefined()
+  await ui.press({ key: 'sec:kit' })
+  expect(await ui.find({ key: 'card:kit' })).toBeDefined()
+  expect(mem.openSections).toEqual(['kit'])
+  await ui.press({ key: 'sec:kit' })
+  expect(await ui.find({ key: 'card:kit' })).toBeUndefined()
   expect(mem.openSections).toEqual([])
 })
 
@@ -349,7 +301,7 @@ test('a new session does not open the hub', async ($, on) => {
   expect(opened).toEqual([])
 })
 
-test("Skills section: summary when closed, this-env-only skills tagged when open", CONFIGURED, async ($, on) => {
+test("skills: a count when closed, this-env-only skills named when open", CONFIGURED, async ($, on) => {
   on('clock.now', () => ({ value: NOW }))
   memoryStore(on, {})
   const skills = [
@@ -362,12 +314,11 @@ test("Skills section: summary when closed, this-env-only skills tagged when open
     e.key in live ? { value: { value: live[e.key], version: 1 } } : next(e),
   )
   const ui = await $.ui.mount({ plugin: 'armada', surface: 'desktop', component: 'Pane', props: paneProps, requestId: 'armada' })
-  expect(await ui.find({ text: '2 skills · 1 in this env only' })).toBeDefined()
-  expect(await ui.find({ text: 'my-own' })).toBeUndefined()
+  expect(await ui.find({ key: 'sec:skills', text: /2 skill/ })).toBeDefined()
+  expect(await ui.find({ text: /my-own/ })).toBeUndefined()
   await ui.press({ key: 'sec:skills' })
-  expect(await ui.find({ key: 'skill:user:my-own' })).toBeDefined()
-  expect(await ui.find({ text: 'this env only' })).toBeDefined()
-  expect(await ui.find({ text: 'From the kit: tempo' })).toBeDefined()
+  expect(await ui.find({ text: /Only in this environment: my-own/ })).toBeDefined()
+  expect(await ui.find({ text: /From the kit: tempo/ })).toBeDefined()
   expect(await ui.find({ text: /install\.ps1 -Pull -Include/ })).toBeDefined()
 })
 
@@ -378,6 +329,6 @@ test('pane shrinks to its title while the prompt is covered', async ($, on) => {
     e.key in SEEDED ? { value: { value: SEEDED[e.key], version: 1 } } : next(e),
   )
   const ui = await $.ui.mount({ plugin: 'armada', surface: 'terminal', component: 'Pane', props: { ...paneProps, isPromptCovered: true }, requestId: 'armada' })
-  expect(await ui.find({ text: 'Armada of Claude' })).toBeDefined()
+  expect(await ui.find({ key: 'header', text: /armada of Claude.*v2026/ })).toBeDefined()
   expect(await ui.find({ type: 'Button' })).toBeUndefined()
 })

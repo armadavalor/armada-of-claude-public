@@ -20,6 +20,7 @@ const kindOf = (argv: readonly string[]): string => {
   const line = argv.join(' ')
   if (/install\.ps1/.test(line)) return 'kit'
   if (/app-server/.test(line)) return 'codex'
+  if (argv[0] === 'agy') return 'agy'
   if (/--days/.test(line)) return 'trend'
   if (/daily-usage/.test(line)) return 'usage'
   return argv[0] === 'git' && /porcelain=v1|--format=%ct/.test(line) ? 'project' : 'other'
@@ -68,6 +69,7 @@ function fakeHost(on: On, host: Host = {}) {
     const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (kind === 'kit') { const r = host.onKitScan ? await host.onKitScan() : { exitCode: 0, stdout: CHECK }; return ok(r.stdout, r.exitCode) }
     if (kind === 'codex') return ok('{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":31,"windowDurationMins":300,"resetsAt":null}}}}')
+    if (kind === 'agy') return ok(JSON.stringify({ command: { data: { groups: [{ buckets: [{ window: 'weekly', remaining_fraction: 0.9 }] }] } } }))
     if (kind === 'trend') return ok(JSON.stringify({ days: [{ date: localDay(NOW - 86_400_000), total: 5e6 }, { date: localDay(NOW), total: 1e6 }] }))
     if (kind === 'usage') return ok(JSON.stringify({ date: localDay(NOW), providers: [{ provider: 'Claude', sessions: [{ id: 'a', input: 0, cacheWrite: 0, cacheRead: 0, output: 3e6, total: 3e6, lastAt: NOW }] }] }))
     if (kind === 'project') return ok(e.argv.includes('log') ? '1790000000\x1ffeat: x' : '## main\n M a.ts')
@@ -104,7 +106,8 @@ test('the drift scan lands after the version and keeps it', CONFIGURED, async ($
   await h.clock.settle()
   const ui = await mountPane($)
   expect(await ui.find({ text: /v1\.33/ })).toBeDefined()
-  expect(await ui.find({ key: 'card:kit' })).toBeUndefined()
+  await ui.press({ key: 'sec:kit' })
+  expect(await ui.find({ text: /updated in the kit/ })).toBeUndefined()
   answer({ exitCode: 0, stdout: CHECK })
   await h.clock.settle()
   expect(await ui.find({ text: /2 files updated in the kit/ })).toBeDefined()
@@ -125,7 +128,7 @@ test('opening the hub reads each source once; reopening uses the shared values',
   await h.clock.settle()
   await pressHub($)
   await h.clock.settle()
-  expect([...h.runs].filter(r => r !== 'other').sort()).toEqual(['codex', 'kit', 'project', 'project', 'project', 'project', 'trend', 'usage'])
+  expect([...h.runs].filter(r => r !== 'other').sort()).toEqual(['agy', 'codex', 'kit', 'project', 'project', 'project', 'project', 'trend', 'usage'])
   h.runs.length = 0
   await pressHub($)
   await pressHub($)
@@ -143,6 +146,7 @@ test('an open hub reads the quick sources on each tick, the slow ones when they 
   expect([...new Set(h.runs)].sort()).toEqual(['codex', 'project'])
   await h.clock.advance(55 * MINUTE)
   expect(h.count('kit')).toBeLessThanOrEqual(2)
+  expect(h.count('agy')).toBeLessThanOrEqual(4)
   expect(h.count('usage')).toBeLessThanOrEqual(6)
   expect(h.count('trend')).toBe(0)
 })
@@ -159,10 +163,10 @@ test('last known values draw while every new read still hangs', CONFIGURED, asyn
   await start($)
   await h.clock.settle()
   const ui = await mountPane($)
-  expect(await ui.find({ text: /1 project · 1 changed/ })).toBeDefined()
-  expect(await ui.find({ text: 'Codex 64%' })).toBeDefined()
-  expect(await ui.find({ text: /today 7M/ })).toBeDefined()
-  expect(await ui.find({ text: 'refreshing…' })).toBeDefined()
+  expect(await ui.find({ key: 'card:projects', text: /MyTool.*4 changed/ })).toBeDefined()
+  expect(await ui.find({ key: 'card:quota:Codex', text: /64%/ })).toBeDefined()
+  expect(await ui.find({ key: 'card:spend', text: /7M/ })).toBeDefined()
+  expect(await ui.find({ text: /refreshing…/ })).toBeDefined()
 })
 
 test("yesterday's spend is not drawn as today's", CONFIGURED, async ($, on) => {
@@ -170,7 +174,7 @@ test("yesterday's spend is not drawn as today's", CONFIGURED, async ($, on) => {
   await start($)
   await h.clock.settle()
   expect(h.count('usage')).toBe(1)
-  expect(await (await mountPane($)).find({ text: /today 3M/ })).toBeDefined()
+  expect(await (await mountPane($)).find({ key: 'card:spend', text: /3M/ })).toBeDefined()
 })
 
 test('↻ and install.ps1 run by a tool force the kit scan; a scan under way is not doubled, one more runs after it', CONFIGURED, async ($, on) => {
