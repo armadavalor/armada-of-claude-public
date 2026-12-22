@@ -5,7 +5,6 @@ export type { SavvyAgent }
 export type SavvyStatus = SavvyAgent['status']
 
 /** Motorun AgentStatus değerlerinden panel durumu; pending/waiting/idle de çalışıyor sayılır. */
-export const OPUS_HINT = 'opus yalnız zor iş için (CLAUDE.md tablosu)'
 const RUNNING = new Set(['pending', 'running', 'waiting'])
 const FAILED = new Set(['failed', 'killed'])
 const TOKENS_PER_KILO = 1000
@@ -19,8 +18,6 @@ export const modelFamily = (model: string): string => {
   const m = model.toLowerCase()
   return FAMILIES.find(f => m.includes(f)) ?? (m.trim() || '?')
 }
-
-export const isOpus = (a: Pick<SavvyAgent, 'model'>): boolean => modelFamily(a.model) === 'opus'
 
 export const running = (agents: readonly SavvyAgent[]): SavvyAgent[] => agents.filter(a => a.status === 'çalışıyor')
 

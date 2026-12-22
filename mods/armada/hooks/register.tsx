@@ -3,7 +3,7 @@ import type { Register } from 'claude-code'
 
 import type { DailyUsage, FirstStep, Note, ProjectRow, QuotaRow, UsageHistory } from '../types'
 import { BAR_MAX, BAR_MIN, BAR_RESERVED, helpBlock, kitBlock, projectCard, quotaBlock, skillsBlock, trendRow, usageBlock } from './cards'
-import { type Alerts, alertState, alertToasts, badgeItems, badgeStrip, calm, compactParts, section } from './viz'
+import { type Alerts, alertState, alertToasts, badgeItems, badgeStrip, calm, chip, compactParts, section } from './viz'
 import { contextHighRow, suggestionRow } from './brief'
 import { withBar } from './bar'
 import { FIRST_STEPS_FOOTER, FIRST_STEPS_TITLE, firstSteps, hideKey } from './firstSteps'
@@ -34,6 +34,7 @@ import {
   parseLastCommit,
   parseProjectInput,
   parseProjects,
+  isKitBehind,
   kitVersionLabel,
   projectForCwd,
   relTime,
@@ -624,6 +625,12 @@ async function setSection($: Api, id: string, open: (was: boolean) => boolean): 
   await $.store.set(SECTIONS_STORE_KEY, ids)
 }
 
+/** Header kit version as a chip: green when installed matches the kit, amber when ⬆ Kiti güncelle is due. */
+const versionChip = (el: Parameters<typeof chip>[0], kit: KitStatus | null) => {
+  const label = kitVersionLabel(kit)
+  return label ? chip(el, label, isKitBehind(kit) ? 'warning' : 'success') : null
+}
+
 /** Kit drift/staleness (zero tokens): armada-kit.json names the kit, install.ps1 -Check -Json reports. Silent on any error. */
 async function kitCheck($: Api): Promise<void> {
   try {
@@ -959,7 +966,7 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'kur' }, async ($, e) => {
     const yon = parseYon(e.args)
-    if (!yon) return { text: 'Kullanım: `/kur <projenin yönü, tek cümle>`. Örnek: `/kur Roblox simülatör oyunu, ilk sürüm Aralık`.' }
+    if (!yon) return { text: 'Kullanım: `/kur <projenin yönü, tek cümle>`. Örnek: `/kur Mobil bulmaca oyunu, ilk sürüm Aralık`.' }
     const root = await repoRoot($, await $.session.cwd())
     if (!root) return { text: 'Kurulmadı: bu klasör bir git deposu değil.' }
     const res = await runHafiza($, ['kur', root, '-Yon', yon])
@@ -1037,7 +1044,7 @@ export const register: Register = (on, options) => {
       return (
         <Box paddingX={1} gap={1}>
           <Text bold color="inverseText" backgroundColor="claude">{' ◆ ARMADA OF CLAUDE '}</Text>
-          <Text dimColor>{kitVersionLabel(await read($, kitStatus))}</Text>
+          {versionChip(el, await read($, kitStatus))}
         </Box>
       )
     }
@@ -1080,7 +1087,7 @@ export const register: Register = (on, options) => {
         <Box justifyContent="space-between">
           <Box gap={1}>
             <Text bold color="inverseText" backgroundColor="claude">{' ◆ ARMADA OF CLAUDE '}</Text>
-            <Text dimColor>{kitVersionLabel(kit)}</Text>
+            {versionChip(el, kit)}
           </Box>
           <Box gap={1}>
             <Text dimColor>{at ? `güncellendi ${relTime(at, now)}` : 'yükleniyor…'}</Text>

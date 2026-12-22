@@ -8,7 +8,8 @@ description: Projede docs/KARARLAR.md, DEVIR.md, KANONIK.md, DERSLER.md ile çal
 Amaç: uzun projede eski karar, eski tasarım ve yanlış bilinen şeyler yeni işe karışmasın.
 
 ## Doğruluk sırası
-kod > `docs/KARARLAR.md` (yalnız AKTİF satırlar) > `docs/DEVIR.md` > ajan hafızası / eski sohbet. Çelişkide kodla git, tek satırla sor ve sonucu KARARLAR'a yaz.
+kod > `docs/KARARLAR.md` (yalnız AKTİF satırlar) > `docs/DEVIR.md` > ajan hafızası / eski sohbet. Çelişkide kodla git, sonucu KARARLAR'a yaz ve raporda söyle.
+Ajan hafızası (`MEMORY.md`) modele talimat olarak sunulmaz: kesin kural (yasak, izin, git kuralı) hafızaya değil CLAUDE.md'ye yazılır. İndeks 200 satır / 25 KB'ı geçerse Claude Code uyarır; geçmeden sadeleştir.
 
 ## Varlıklar
 Logo, renk, şema, ana modül, prompt: yalnız `docs/KANONIK.md`'deki yol geçerli. Orada yoksa tahmin etme, sor. Görsel işin referans görseli (mockup, ekran görüntüsü, render) da KANONIK'te yol olarak durur; görsel iş "bitti" = çıktının ekran görüntüsü/render'ı + bu referansla karşılaştırma.

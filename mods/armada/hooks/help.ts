@@ -33,6 +33,8 @@ export const HELP_ITEMS: readonly HelpItem[] = [
   { group: 'Armada', command: '/denetim', when: 'haftalık/aylık rapor: araç/ürün dengesi, ders tekrarı, bakım, sıfır token', fill: '/denetim' },
   { group: 'Armada', command: '/kontrol', when: 'hafıza sağlık taraması, sıfır token · -Strict', fill: '/kontrol' },
   { group: 'Armada', command: '/temizlik', when: 'kontrol uyarılarını düzelt, pivot, arşivle', fill: '/temizlik' },
+  { group: 'Armada', command: '/ogren <kaynak>', when: 'kanal/liste/koleksiyondan dakika atıflı playbook skill üret', fill: '/ogren ' },
+  { group: 'Armada', command: '/insta-kayit', when: 'Instagram koleksiyonunu tara · bu hafta ne kaydettim', fill: '/insta-kayit ' },
   { group: 'Armada', command: '/kur <yön>', when: 'yeni repoya hafıza kur (repo başına bir kez)', fill: '/kur ' },
   { group: 'Oturum', command: '/clear', when: 'görev bitti → yeni görev, temiz bağlam', fill: '/clear' },
   { group: 'Oturum', command: '/context', when: 'büyük iş öncesi bağlamı gör', fill: '/context' },

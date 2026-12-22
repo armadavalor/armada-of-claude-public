@@ -130,7 +130,7 @@ const CONTEXT_WARN: Apply = { kind: 'pref', key: 'contextWarn', value: true }
 const RULES: readonly Rule[] = [
   ({ tempo }) =>
     tempo && tempoLabel(tempo) === 'FREN'
-      ? { id: 'fren', applyLabel: '/effort low', apply: { kind: 'fill', text: '/effort low' }, text: `7g kota %${tempo.used}, tempo %${tempo.tempo} (FREN): yalnız planlama/review, implementasyon ucuz modele ya da reset sonrasına.` }
+      ? { id: 'fren', applyLabel: '/effort low', apply: { kind: 'fill', text: '/effort low' }, text: `7g kota %${tempo.used}, tempo %${tempo.tempo} (FREN): yeni paralel iş, /loop, /goal açma; büyük işi reset sonrasına bırakmayı düşün.` }
       : null,
   ({ habits, now, prefs }) => {
     const n = within(habits, now, WEEK_MS).filter(h => h.autoCompacts > 0).length

@@ -5,7 +5,7 @@ Tek paragraf: ne, kim için, hangi stack. Güncel durum: <faz / son milestone>.
 ## Komutlar
 - dev: `<komut>` | typecheck: `<komut>` | lint: `<komut>` | test: `<komut>` (quiet reporter, `| tail -40`)
 
-## Mimari (5 satır max)
+## Mimari (yalnız koddan okunamayan; 5 satır max)
 - <katman / paket> → <sorumluluk>
 - Kritik dosyalar: `<yol>` (motor), `<yol>` (auth) — bunlara dokunmadan önce plan mode.
 
@@ -16,8 +16,8 @@ Tek paragraf: ne, kim için, hangi stack. Güncel durum: <faz / son milestone>.
 
 ## YAPMA
 - <proje özel yasaklar>
-- Kapsam dışı dosya okuma/değiştirme; istenmeyen refactor; istenmeyen test bloat'u.
-- Commit'lenmiş migration'ı asla düzenleme; yeni migration yaz.
+- Kapsam dışı dosyayı değiştirme (okumak serbest); istenmeyen refactor; istenmeyen test bloat'u.
+- Commit'lenmiş migration'ı düzenleme (uygulanmış ortamlar ayrışır); yeni migration yaz.
 
 ## Hafıza ve arşiv (docs/)
 - Oturum başında "Proje hafızası" bloğu gelir (Armada of Claude modu). Gelmediyse önce `docs/DEVIR.md` oku.

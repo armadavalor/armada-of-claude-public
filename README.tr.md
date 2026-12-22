@@ -11,7 +11,7 @@ Kitte kimsenin makinesine bağlı bir şey yoktur. Proje yolları, panelin izled
 bağlı entegrasyonlar **senin** kurulumundan gelir; kurulumda ya da sonra girersin.
 
 ## Gereksinim
-- Claude Code **2.1.330** ya da yenisi (`install.ps1 -Check` eskisinde uyarır).
+- Claude Code **2.1.354** ya da yenisi (`install.ps1 -Check` eskisinde uyarır).
 - Windows: Windows PowerShell 5.1 ya da PowerShell 7. macOS/Linux: PowerShell 7 (`brew install powershell`).
 - `git`. İsteğe bağlı: `node` (`rea` için ≥ 24.22.1), `uv` (araştırma CLI'leri), `python` (video aracı), Codex CLI.
 
@@ -77,8 +77,9 @@ Mod doğrulama: `claude plugin validate mods/<mod>`; birim testler: `pwsh script
 | `install.ps1 -Pull [-Include a,b]` | canlıdaki değişiklikleri kite geri alır |
 | `install.ps1 -Rollback [-BackupDate yyyyMMdd]` | yedeği geri yükler, kit modlarının kaydını siler |
 
-Kitin uyguladığı temel kurallar: küçük iş ana oturumda kalır, büyük iş brief'le çocuk oturuma gider; kod işi
-opus'a, kod dışı iş sonnet'e, mekanik iş haiku'ya; Codex/agy yalnız sen isteyince.
+Kitin uyguladığı temel kurallar: bağlamı kurulu işi ana oturum bitirir; paralel ya da gürültülü iş, adımları değil amacı
+anlatan bir brief'le çocuk oturuma gider; okumak serbest, değişiklik kapsamda kalır; kod işi opus'a, kod dışı iş
+sonnet'e, mekanik iş haiku'ya; Codex/agy yalnız sen isteyince.
 
 ## Kaldırma
 `install.ps1 -Rollback` ya da `~/.claude/archive/kit-backup-<tarih>/` içindekileri geri kopyala ve

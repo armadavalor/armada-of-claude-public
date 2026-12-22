@@ -12,7 +12,7 @@ test('parseKontrolArgs keeps whitelisted switches case-insensitively, deduped', 
 test('parseYon trims to one safe line, null when empty', () => {
   expect(parseYon('')).toBeNull()
   expect(parseYon('  \n ')).toBeNull()
-  expect(parseYon('"Roblox"  oyunu\r\nilk `sürüm`')).toBe('Roblox oyunu ilk sürüm')
+  expect(parseYon('"Bulmaca"  oyunu\r\nilk `sürüm`')).toBe('Bulmaca oyunu ilk sürüm')
   expect(parseYon('x'.repeat(YON_MAX_CHARS + 50))?.length).toBe(YON_MAX_CHARS)
 })
 

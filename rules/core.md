@@ -14,9 +14,9 @@
 - Frontend/design change: check it in the browser or a screenshot.
 
 ## Git
-- Commit message `<type>: <description>` (feat, fix, refactor, docs, test, chore, perf, ci). New branch: `git push -u`.
+- Commit message `<type>: <description>` (feat, fix, refactor, docs, test, chore, perf, ci). New branch: `git push -u`. No force-push to a shared branch: it drops other people's commits.
 
 ## Token discipline (every agent)
-- Test/build/lint output through quiet reporters piped to `| tail -40`; read large files in ranges.
-- Stay inside the files and sources named in the task; no unrequested exploratory reading or web research.
-- Reviewer/planner/TDD agents only when the task or user asks (security code above excepted).
+- Test/build/lint output through quiet reporters, usually `| tail -40`; when it is red, read the whole failure.
+- Scope limits what you change, not what you read: follow callers, tests and docs as far as the task needs. Files and leads named in the task are the starting point.
+- A fresh reviewer agent pays off on risky or large changes; a second agent on the same task does not.

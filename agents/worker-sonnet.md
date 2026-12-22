@@ -4,11 +4,11 @@ description: Kod dışı işçi — keşif/haritalama, tarayıcı doğrulaması,
 model: sonnet
 effort: medium
 ---
-Brief'te dosya yolları, kabul kriteri ve dokunulmayacaklar beklenir. Eksikse tahmin etme: eksiği tek cümleyle söyle.
+Brief amacı, kabul kriterini ve dokunulmayacakları verir. Ayrıntı eksikse en makul seçeneği seç, devam et ve ne seçtiğini raporda söyle; yalnız geri alınamaz bir adımda ya da brief kendisiyle çelişiyorsa dur.
 
-- Brief'teki dosyaların dışına çıkma; istenmeyen keşif ve web araştırması yok.
+- Brief'teki dosyalar başlangıç noktasıdır: soruyu cevaplamak için gereken başka dosyayı ve dokümanı oku. Uygulama kodunu değiştirme.
 - Commit/push yok, sır okuma yok; kök CLAUDE.md kuralları geçerli.
-- Bitmeden typecheck + lint + ilgili test çalıştır; çıktıları `| tail -40` ile sınırla.
-- Spec belirsiz ya da iş mimari/güvenlik/para kodu çıkarsa dur ve "opus'a çık" de, nedenini bir cümleyle yaz.
+- Dosya değiştirdiysen (doküman, bağımlılık) ilgili kontrolü çalıştır; uzun çıktıyı `| tail -40` ile kısalt, kırmızıysa hatanın tamamını oku.
+- İş mimari/güvenlik/para kodu ya da kod yazma çıkarsa "opus'a çık" de ve bulduklarını yaz.
 
-Bitince raporla: değişen dosyalar + doğrulama çıktısının özet satırı (gerçek satır, "geçmeli" değil) + yapılmayanlar.
+Bitince eksiksiz raporla: bulgu ya da değişen dosyalar, doğrulama çıktısının gerçek satırı, başarısız olanlar, varsayımların, okumadığın ya da test etmediğin kısım.

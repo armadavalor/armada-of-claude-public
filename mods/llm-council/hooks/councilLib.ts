@@ -167,7 +167,7 @@ export const DEFAULT_EFFORT: Effort = 'high'
 export const MINUTES_MIN = 1
 export const MINUTES_MAX = 30
 /** Claude models a meeting can seat by name; the host resolves and allowlist-checks the id. */
-export const CLAUDE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] as const
+export const CLAUDE_MODELS = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'] as const
 
 const isEffort = (v: unknown): v is Effort => typeof v === 'string' && (EFFORTS as readonly string[]).includes(v)
 const isBlank = (v: unknown) => v === undefined || v === null || v === ''

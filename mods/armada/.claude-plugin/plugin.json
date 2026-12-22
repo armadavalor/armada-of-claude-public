@@ -1,6 +1,6 @@
 {
   "name": "armada",
-  "version": "0.19.1",
+  "version": "0.19.4",
   "engines": {
     "claude-code": ">=2.1.323"
   },

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { addTokens, applyStatuses, bandText, isOpus, mapStatus, modelFamily, modelMix, totalTokens, upsert, type SavvyAgent } from './savvyLib'
+import { addTokens, applyStatuses, bandText, mapStatus, modelFamily, modelMix, totalTokens, upsert, type SavvyAgent } from './savvyLib'
 
 const ag = (id: string, model: string, status: SavvyAgent['status'] = 'çalışıyor', tokens = 0): SavvyAgent => ({
   id, description: `iş ${id}`, type: 'general-purpose', model, startedAt: 0, status, tokens,
@@ -16,7 +16,6 @@ test('mapStatus ve modelFamily', () => {
   expect(modelFamily('claude-sonnet-5-5')).toBe('sonnet')
   expect(modelFamily('Claude-Opus-4')).toBe('opus')
   expect(modelFamily('')).toBe('?')
-  expect(isOpus(ag('a', 'claude-opus-4-7'))).toBe(true)
 })
 
 test('bandText: yalnız çalışanlar, model dağılımı, bin token', () => {

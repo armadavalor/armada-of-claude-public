@@ -37,7 +37,7 @@ codex exec -s read-only -C "$REPO" -o "$TMP/codex-opinion.md" \
   "Soru: <bug/karar>. Kod değiştirme, teşhis ve önerini yaz."
 ```
 
-Model/effort (güncel 2026-11-27, kaynak: `codex` 0.172 model listesi): varsayılan `gpt-6.1-terra` (~/.codex/config.toml; hızlı, görsel/computer-use güçlü) + `-c model_reasoning_effort="medium"`. Zor kod işinde `-m gpt-6.2-sol`. `gpt-6-sol`, `gpt-6-luna` ve tüm `gpt-5.6-*` legacy: kullanma. Yeni model çıkınca `~/.codex/models_cache.json` ile kontrol et. Model "not in accessible catalog" diye reddedilirse CLI eskidir: `npm i -g @openai/codex@latest`. Zor teşhiste `"high"`. Uzun sürebilir: Bash `timeout` 600000, gerekirse `run_in_background`.
+Model kuralı: **varsayılan = Sol serisinin en son sürümü** (~/.codex/config.toml, `-m` gerekmez), **en güçlü = Astra serisinin en son sürümü** (`-m <astra>`). Güncel adı `~/.codex/models_cache.json`'dan oku; 2026-12-22'de `gpt-6.2-sol` ve `gpt-6.3-astra`. Effort `-c model_reasoning_effort="medium"`. Model "not in accessible catalog" diye reddedilirse CLI eskidir: `npm i -g @openai/codex@latest`. Zor teşhiste `"high"`. Uzun sürebilir: Bash `timeout` 600000, gerekirse `run_in_background`.
 
 ## Claude'un dönüş kontrolü (her seferinde)
 1. `$TMP/codex-out.md` oku (kısa).
@@ -51,16 +51,16 @@ Model/effort (güncel 2026-11-27, kaynak: `codex` 0.172 model listesi): varsayı
 - Aynı dosyada Claude ve Codex aynı anda çalışmaz; paralel iş = `--worktree`.
 - Codex çıktısı ana bağlama ham yapıştırılmaz; özet.
 
-## Büyük işte güç birliği (KARAR 2026-09-12, kullanıcı)
-ChatGPT Pro'da **GPT 6.2 Astra** (`gpt-6.2-astra`) açık. Büyük/mimari işlerde orkestratör + Astra birlikte:
+## Büyük işte güç birliği
+Astra serisi planda açıksa (`<astra>` = en son sürüm, yukarıdaki kural) büyük/mimari işlerde orkestratör + Astra birlikte:
 1. Orkestratör spec'i yazar.
-2. Astra'ya read-only ikinci plan: `codex exec -s read-only -m gpt-6.2-astra -c model_reasoning_effort="high" -o "$TMP/astra-plan.md" "Spec: ... Kendi planını, riskleri ve farkları yaz. Kod değiştirme."`
-3. Orkestratör iki planı karşılaştırır, sentezi kullanıcıya sunar; uygulama model tablosuna göre (Opus/Sonnet, mekanik kısmı Codex).
-4. Bitişte bağımsız review: `codex exec review --uncommitted -m gpt-6.2-astra`.
+2. Astra'ya read-only ikinci plan: `codex exec -s read-only -m <astra> -c model_reasoning_effort="high" -o "$TMP/astra-plan.md" "Spec: ... Kendi planını, riskleri ve farkları yaz. Kod değiştirme."`
+3. Orkestratör iki planı karşılaştırır, sentezi kullanıcıya sunar; uygulama model tablosuna göre (kod Opus, mekanik kısmı Codex).
+4. Bitişte bağımsız review: `codex exec review --uncommitted -m <astra>`.
 Astra pahalı; ayak işine değil, büyük işe.
 
 ## Tempo bağı
-Statusline `7d` used > tempo ise implementasyon payını Codex'e kaydır; FREN durumunda Claude yalnız spec + review yapar.
+Kullanıcı Codex'i devreye aldıysa ve statusline `7d` used > tempo ise mekanik işin payını Codex'e kaydır.
 
 ## Agent Board (kullanıcı takibi)
 Her devirde: `node ~/.claude/agent-board/board.mjs add "<başlık>" --agent codex --model <m> --project <p>` (id döner); bitince `set <id> --status review|done|failed --note "..."`. Görünüm: `~/.claude/agent-board/board.html`.

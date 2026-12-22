@@ -1,8 +1,8 @@
 {
   "_doc": "Konsey üyeleri. via: model (oturumun kendi Claude istemcisi; alias ya da tam id), codex (Codex CLI; model id ~/.codex/models_cache.json'dan), ollama (yerel). model \"auto\" = toplantı anında en güçlü erişilebilen. chair: sentezi yazan başkan. Varsayılan yalnız Claude üyeleri; Codex CLI ya da Ollama kuruluysa listeye {\"id\", \"name\", \"provider\": \"openai\", \"via\": \"codex\", \"model\": \"auto\"} biçiminde üye ekle. İsteğe bağlı effort (low|medium|high|xhigh|max): üyenin kalıcı düşünme düzeyi. Süre, effort ve üye seçimi toplantı başınadır (araç argümanı ya da /council --dk/--effort/--uyeler).",
   "members": [
-    { "id": "opus", "name": "Opus", "provider": "anthropic", "via": "model", "model": "claude-opus-5-5", "chair": true },
-    { "id": "sonnet", "name": "Sonnet", "provider": "anthropic", "via": "model", "model": "claude-sonnet-5-5" },
-    { "id": "opus2", "name": "Opus (B)", "provider": "anthropic", "via": "model", "model": "claude-opus-5-5" }
+    { "id": "opus", "name": "Opus", "provider": "anthropic", "via": "model", "model": "claude-opus-5-6", "chair": true },
+    { "id": "sonnet", "name": "Sonnet", "provider": "anthropic", "via": "model", "model": "claude-sonnet-5-6" },
+    { "id": "opus2", "name": "Opus (B)", "provider": "anthropic", "via": "model", "model": "claude-opus-5-6" }
   ]
 }

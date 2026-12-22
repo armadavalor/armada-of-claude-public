@@ -5,10 +5,10 @@ description: Mekanik iş, test/doküman, uzun-bağlam okuma ve bağımsız ikinc
 
 # agy-worker
 
-Antigravity CLI (`agy`) = Gemini CLI'nin halefi (eski `gemini` Google girişi 2026-06-18'de kapandı; `@google/gemini-cli` kurulu ama giriş çalışmıyor, kullanma). Ayrı kota (kullanıcının Google hesabı). Claude = orkestratör + reviewer. **Yalnız kullanıcı açıkça isteyince** çağrılır (Codex ile aynı kural); aksi halde işçi = Claude ajanları.
+Antigravity CLI (`agy`) = Gemini CLI'nin halefi (eski `gemini` Google girişi 2026-06-18'de kapandı; `@google/gemini-cli` girişi çalışmaz, kullanma). Ayrı kota (kullanıcının Google hesabı). Claude = orkestratör + reviewer. **Yalnız kullanıcı açıkça isteyince** çağrılır (Codex ile aynı kural); aksi halde işçi = Claude ajanları.
 
 ## Kurulum / durum (doğrulandı 2026-10-08)
-- Binary: `$LOCALAPPDATA/agy/bin/agy.exe` (PATH'te DEĞİL; Bash'te `AGY="$LOCALAPPDATA/agy/bin/agy.exe"`). Sürüm 1.3.1, kullanıcı oturum açtı.
+- Binary: `$LOCALAPPDATA/agy/bin/agy.exe` (PATH'te DEĞİL; Bash'te `AGY="$LOCALAPPDATA/agy/bin/agy.exe"`). Sürüm 1.3.1; önce `agy` ile oturum açılmış olmalı.
 - Modelleri listele: `"$AGY" models` (hesap/kota değişebilir, şüphede yeniden çalıştır).
 - Headless (`-p`) Windows'ta Bash'ten ve yönlendirilmiş çıktıyla ÇALIŞTI (8 sn, `OK`/dosya yazma testi). Bilinen eski hang hatası bu sürümde görülmedi; yine de HER ZAMAN `timeout` + `--print-timeout` + `< /dev/null` kullan.
 

@@ -14,7 +14,7 @@ the plan profile and optional integrations all come from **your** setup, entered
 > Claude follows them in any language; you can translate `CLAUDE.global.md` and `rules/core.md` if you prefer.
 
 ## Requirements
-- Claude Code **2.1.330** or newer (`install.ps1 -Check` warns on older versions).
+- Claude Code **2.1.354** or newer (`install.ps1 -Check` warns on older versions).
 - Windows: Windows PowerShell 5.1 or PowerShell 7. macOS/Linux: PowerShell 7 (`brew install powershell`).
 - `git`. Optional: `node` (≥ 24.22.1 for the `rea` CLI), `uv` (research CLIs), `python` (video tool), Codex CLI.
 
@@ -80,8 +80,9 @@ Check a mod: `claude plugin validate mods/<mod>`; unit tests: `pwsh scripts/test
 | `install.ps1 -Pull [-Include a,b]` | bring live changes back into the kit |
 | `install.ps1 -Rollback [-BackupDate yyyyMMdd]` | restore a backup and unregister kit mods |
 
-Rules of thumb the kit enforces: small work stays in the main session, bigger work goes to child sessions with a
-brief; code work goes to opus, non-code to sonnet, mechanical work to haiku; Codex/agy only when you ask.
+Rules of thumb the kit enforces: the main session finishes work it already has context for; parallel or noisy work goes
+to child sessions with a brief that states the goal, not the steps; reading is free, changes stay in scope; code work
+goes to opus, non-code to sonnet, mechanical work to haiku; Codex/agy only when you ask.
 
 ## Uninstall
 `install.ps1 -Rollback`, or copy files back from `~/.claude/archive/kit-backup-<date>/` and remove the kit

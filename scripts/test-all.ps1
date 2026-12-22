@@ -37,6 +37,14 @@ $code = $LASTEXITCODE
 $out | Select-Object -Last 5 | ForEach-Object { Write-Host "hafiza: $_" }
 if ($code -ne 0) { $failed += 'hafiza' }
 
+# Panel reads `install.ps1 -Check -Json` via Windows PowerShell (OEM console code page): the line must be ASCII or ↔/≤ turn into control chars and JSON.parse fails
+$ps = if ($env:OS -eq 'Windows_NT') { 'powershell' } else { 'pwsh' }
+$jsonLine = @(& $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $Kit 'install.ps1') -Check -Json 2>$null | Where-Object { "$_".StartsWith('{') }) | Select-Object -Last 1
+$jsonOk = $jsonLine -and $jsonLine -cmatch '^[\x20-\x7E]+$'
+if ($jsonOk) { try { $null = $jsonLine | ConvertFrom-Json } catch { $jsonOk = $false } }
+Write-Host "check-json: $(if ($jsonOk) { 'ascii + gecerli' } else { 'BOZUK' })"
+if (-not $jsonOk) { $failed += 'check-json' }
+
 # Public export leak gate: private kit only (the script and its test are not exported)
 $gateTest = Join-Path $PSScriptRoot 'public-export.test.ps1'
 if (Test-Path -LiteralPath $gateTest) {

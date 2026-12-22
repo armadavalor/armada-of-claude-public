@@ -1,35 +1,32 @@
 ---
 name: video-izle
-description: Videoyu gerçekten izleme kuralı (görüntü + ses birlikte). Kullanıcı video linki ya da dosyası verip "izle", "bak", "analiz et", "ne anlatıyor", "sahte mi" derse veya /watch çağırırsa watch skill'inden ÖNCE oku. YouTube, Instagram Reels, TikTok, X, yerel mp4.
+description: Videoyu gerçekten izleme kuralı (görüntü + ses birlikte). Kullanıcı video linki ya da dosyası verip "izle", "bak", "analiz et", "ne anlatıyor", "sahte mi" derse veya /watch çağırırsa ÖNCE oku. Araç armada-izle. YouTube, Instagram Reels, TikTok, X, yerel mp4.
 ---
 
 # Video izle
 
-Amaç: videoyu yalnız altyazıdan değil, **kareler + ses dökümü + ekrandaki yazı** üçlüsünden anlamak. `watch` eklentisi (bradautomates/claude-video) aracı; bu skill onu nasıl kullanacağını söyler. Eklenti önbelleğini düzenleme, güncellemede silinir.
+Amaç: videoyu yalnız altyazıdan değil, **kareler + ses dökümü + ekrandaki yazı** üçlüsünden anlamak. Araç `armada-izle` (`~/.claude/skills/armada-izle/izle.py`); bu skill onu nasıl kullanacağını söyler. `watch` eklentisi Windows'ta çöker, kullanma.
 
 ## Yasaklar
-- `--detail transcript` **yasak** (kare çıkarmaz). Yalnız kullanıcı açıkça "sadece transkript" derse.
-- Kareleri okumadan cevap verme. Script'in listelediği **her** kareyi tek mesajda paralel `Read` et.
-- "Transcript: none" çıktısıyla yetinme; aşağıdaki yerel döküm adımı zorunlu.
+- Yalnız transkriptle cevap **yasak** (`--no-frames` yalnız kullanıcı açıkça "sadece transkript" derse).
+- Kareleri okumadan cevap verme. Aracın listelediği **her** `KARE` satırını tek mesajda paralel `Read` et.
+- "Döküm: YOK" ile yetinme: ses varsa whisper'ın neden düştüğünü (stderr) söyle ve düzelt; ses yoksa bunu cevapta belirt.
 
 ## Adımlar
-1. `SKILL_DIR` = watch skill klasörü (`~/.claude/plugins/cache/claude-video/watch/<sürüm>/skills/watch`). Windows'ta `python` kullan.
-2. Çalışma klasörü scratchpad'de olsun ki video dosyası kalsın:
-   `python "$SKILL_DIR/scripts/watch.py" "<url>" --detail balanced --out-dir "<scratch>/video-<kısa-ad>"`
-   - Ekranda yazı, kod, slayt, arayüz varsa: `--resolution 1024`.
+1. Önce kütüphane: araç `zaten var: <yol>` derse o kaydı oku; özet/dersler soruyu karşılıyorsa yeniden izleme, karşılamıyorsa `--force`.
+2. Çalışma klasörü scratchpad'de olsun (video repoya girmez):
+   `python -I ~/.claude/skills/armada-izle/izle.py "<url|dosya>" --out "<scratch>/izle-<kısa-ad>"`
+   - Varsayılan sahne modu slayt/ekran değişimlerini yakalar, yinelenen kareyi atar. Ekranda yazı, kod, slayt, arayüz varsa: `--res 1280`.
    - 10 dk'dan uzun videoda soru belli bir kısımla ilgiliyse `--start/--end`.
-3. Rapor **"Transcript: none available"** derse (Reels, TikTok, altyazısız video), indirilen videoyu yerelde dök:
-   `PYTHONUTF8=1 whisper-ctranslate2 --model small --device cpu --compute_type int8 --output_format txt --output_dir "<out-dir>" "<out-dir>/video.<uzantı>"`
-   Dil belliyse `--language tr` / `--language en`. Dosyayı `ls "<out-dir>"/video.*` ile bul.
-4. Transkriptte "bakın burada", "şu ekranda" gibi işaret anları varsa o saniyelere ek kare al:
-   `... watch.py "<url>" --timestamps 0:42,1:15 --resolution 1024 --out-dir "<out-dir>-cue"`
+3. Döküm sırası araçta: altyazı > yerel whisper (`whisper-ctranslate2`). Dil belliyse `--lang tr` / `--lang en`.
+4. Dökümde "bakın burada", "şu ekranda" gibi işaret anları varsa o saniyelere ek kare al:
+   `... izle.py "<url>" --at 0:42,1:15 --res 1280 --out "<scratch>/izle-<kısa-ad>-cue"`
 5. Cevabı üç kaynaktan kur ve zaman damgası ver: söylenen (döküm), gösterilen (kare), ekranda yazan (kare içi metin). Görüntü ile söylenen çelişiyorsa bunu ayrıca söyle.
-
-Windows'ta ya da watch çökerse `armada-izle` skill'ini kullan (`~/.claude/skills/armada-izle/izle.py`).
+6. Özeti ve `[m:ss]` atıflı dersleri aracın verdiği kütüphane dosyasına yaz (`armada-izle` "Sonra").
 
 ## İndirme başarısızsa
-- Instagram/TikTok giriş isterse: `yt-dlp --cookies-from-browser firefox -o "<out-dir>/video.%(ext)s" "<url>"` (Chrome çerezleri Windows'ta çoğu zaman okunamaz), sonra `watch.py "<out-dir>/video.mp4"` yerel dosyayla.
-- Hata yt-dlp kaynaklıysa önce sürümü güncelle (`yt-dlp -U` ya da `uv tool upgrade yt-dlp`), yine olmazsa kullanıcıya söyle; başka siteden kopya arama.
+- Instagram/TikTok giriş isterse: `yt-dlp --cookies-from-browser firefox -o "<out-dir>/video.%(ext)s" "<url>"` (Chrome çerezleri Windows'ta çoğu zaman okunamaz), sonra `izle.py "<out-dir>/video.mp4"` yerel dosyayla.
+- Hata yt-dlp kaynaklıysa önce sürümü güncelle (`python -m pip install -U yt-dlp`), yine olmazsa kullanıcıya söyle; başka siteden kopya arama.
 
 ## "Satış mı, öğretim mi?" analizi istenirse
 Şu işaretleri kare ve dökümden say, her biri için zaman damgası ver:

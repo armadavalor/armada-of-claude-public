@@ -16,7 +16,7 @@ Codex bu projede **yardımcı işçidir**; orkestratör Claude Code'dur. Görev 
 - <proje özel yasaklar: ör. locale'siz toUpperCase yasak, emoji yasak, global CSS'e dokunma>
 - Bitirmeden: `<typecheck komutu> && <lint komutu> && <test komutu>`. Kırmızıysa bitmiş sayma.
 - Commit ATMA. Diff çalışma ağacında kalır, Claude inceler.
-- Kapsam dışına çıkma: yalnız görevde adı geçen dosyalar.
+- Değişiklik yalnız görevin kapsamında; gereken başka dosyayı okumak serbest.
 
 ## Bitiş raporu (son mesaj, kısa)
 1. Değişen dosyalar (yol listesi)

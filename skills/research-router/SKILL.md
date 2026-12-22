@@ -6,15 +6,16 @@ description: Bilgi edinme yönlendiricisi. Web/doküman/repo/video/makale/dosya 
 # Research router
 
 Amaç: en ucuz doğru kaynaktan başla, başarısızsa bir basamak yukarı çık. Her basamak bir öncekinden pahalı.
-Verilen kaynak dışına çıkma; kullanıcı istemedikçe "bir de şuna bakayım" yok.
+Soru cevaplanınca dur. Verilen kaynak eksik, eski ya da çelişkiliyse ikinci kaynağa geç ve hangisine dayandığını söyle.
 
 ## 1. Kütüphane / framework / API dokümanı
-1. **Context7 MCP** (`resolve-library-id` → `get-library-docs`, `topic` ver, token sınırı koy). Sürüm önemliyse sürümü belirt.
+0. Claude API, model, fiyat, prompt sorusu: yerleşik Claude Platform docs eklentisi (`search_docs` → `get_doc`). Claude Code sorusu: `https://code.claude.com/docs/en/<sayfa>.md`. Bu ikisinde Context7'ye gitme.
+1. **Context7 MCP** (`resolve-library-id` → `query-docs`, tek konulu sorgu). Sürüm önemliyse sürümü belirt.
 2. Bulunamazsa resmi doküman sayfası → bölüm 3 (sayfa okuma).
 3. Eğitim verisinden (bellekten) API ezbere söyleme; yeni sürümlerde yanılırsın.
 
 ## 2. GitHub reposu (klonlamadan anlamak)
-1. **DeepWiki MCP** `ask_question` (`owner/repo` + net soru) — mimari, "X nerede/nasıl" soruları. Yalnız public repo.
+1. **DeepWiki MCP** `ask_wiki_question` (`owner/repo` + net soru) — mimari, "X nerede/nasıl" soruları. Yalnız public repo.
 2. Belirli dosya/issue/PR/release → `gh` CLI (`gh api repos/o/r/contents/path`, `gh issue view`, `gh search code`).
 3. Gerçekten derin okuma gerekiyorsa scratchpad'e `git clone --depth 1` + `rg`.
 

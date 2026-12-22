@@ -154,6 +154,11 @@ function Get-TagMismatch($manifest) {
     return "son etiket $tag, manifest $want"
 }
 
+# One-line JSON for the panel, \uXXXX for non-ASCII: Windows PowerShell writes stdout in the OEM code page, where ↔/≤ become control chars
+function ConvertTo-AsciiJson($obj) {
+    [regex]::Replace(($obj | ConvertTo-Json -Depth 5 -Compress), '[^\x20-\x7E]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+}
+
 function Invoke-KitCheck($manifest, [bool] $AsJson) {
     $state = Read-KitState
     $items = @(); $files = 0
@@ -170,7 +175,7 @@ function Invoke-KitCheck($manifest, [bool] $AsJson) {
     if ($AsJson) {
         $all = @(); foreach ($i in ($items + $reviews)) { $all += ,[ordered]@{ path = $i.path; status = $i.status } }
         $o = [ordered]@{ version = [string]$manifest.version; drift = $drift; review = $reviews.Count; tag = (Get-TagMismatch $manifest); items = $all }
-        Write-Output ($o | ConvertTo-Json -Depth 5 -Compress)
+        Write-Output (ConvertTo-AsciiJson $o)
         return
     }
     foreach ($i in ($items + $reviews)) { Write-Host ('{0,-14} {1}' -f $i.status, $i.path) }
@@ -247,5 +252,5 @@ function Invoke-KitSync($manifest) {
         $installed = Read-KitStateVersion
         Write-KitState $state ($(if ($installed) { $installed } else { [string]$manifest.version }))
     }
-    Write-Output (([ordered]@{ toLive = $toLive; toKit = $toKit; left = $left; dryRun = [bool]$DryRun }) | ConvertTo-Json -Compress)
+    Write-Output (ConvertTo-AsciiJson ([ordered]@{ toLive = $toLive; toKit = $toKit; left = $left; dryRun = [bool]$DryRun }))
 }

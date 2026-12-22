@@ -70,8 +70,8 @@ if ($Check) {
     if ($videoHint) { Write-Warning $videoHint }
     # Minimum CC: README "Minimum Claude Code". Uyarir, basarisiz saymaz.
     $ccLine = try { (& claude --version 2>$null | Select-Object -First 1) } catch { $null }
-    if ($ccLine -match '(\d+\.\d+\.\d+)' -and [version]$Matches[1] -lt [version]'2.1.330') {
-        Write-Warning "Claude Code $($Matches[1]) eski; kit en az 2.1.330 ister (claude update)."
+    if ($ccLine -match '(\d+\.\d+\.\d+)' -and [version]$Matches[1] -lt [version]'2.1.354') {
+        Write-Warning "Claude Code $($Matches[1]) eski; kit en az 2.1.354 ister: Opus/Sonnet 5.6 ve 16 Subat 2027'den sonra auto mode (claude update)."
     }
     if ($Test) { & (Join-Path (Join-Path $Kit 'scripts') 'test-all.ps1'); exit $LASTEXITCODE }
     exit 0
@@ -202,9 +202,14 @@ foreach ($p in $ProfileObj.PSObject.Properties) {
     if ($p.Name -eq '_comment') { continue }
     if ($p.Name -eq 'env') {
         if (-not $Settings.PSObject.Properties['env']) { $Settings | Add-Member -NotePropertyName env -NotePropertyValue ([pscustomobject]@{}) }
-        foreach ($e in $p.Value.PSObject.Properties) { $Settings.env | Add-Member -NotePropertyName $e.Name -NotePropertyValue $e.Value -Force }
+        foreach ($e in $p.Value.PSObject.Properties) {
+            if ($null -eq $e.Value) { $Settings.env.PSObject.Properties.Remove($e.Name); continue }
+            $Settings.env | Add-Member -NotePropertyName $e.Name -NotePropertyValue $e.Value -Force
+        }
         continue
     }
+    # null in a profile = drop the key, so Claude Code's own default applies (1.33)
+    if ($null -eq $p.Value) { $Settings.PSObject.Properties.Remove($p.Name); continue }
     # Plugin keys (ponytail, 2026-11-03): add missing entries only, so the user's other plugins and later toggles survive
     if ($PluginKeys -contains $p.Name) {
         if (-not $Settings.PSObject.Properties[$p.Name]) { $Settings | Add-Member -NotePropertyName $p.Name -NotePropertyValue ([pscustomobject]@{}) }

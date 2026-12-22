@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { SavvyAgent } from './savvyLib'
-import { OPUS_HINT, addTokens, applyStatuses, bandText, durationLabel, isOpus, modelFamily, totalTokens, upsert } from './savvyLib'
+import { addTokens, applyStatuses, bandText, durationLabel, modelFamily, totalTokens, upsert } from './savvyLib'
 
 type Api = EngineInterface
 
@@ -77,18 +77,16 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const all = await read($, agents)
     const now = await $.clock.now()
-    const hasOpus = all.some(isOpus)
     const rows = [...all].reverse().slice(0, MAX_ROWS)
     return (
       <Box flexDirection="column" paddingX={1}>
         <Text bold>{`Ajanlar (${all.length})`}</Text>
         {rows.length === 0 ? <Text dimColor>Bu oturumda ajan yok.</Text> : null}
         {rows.map(a => (
-          <Text key={a.id} wrap="truncate-end" color={isOpus(a) ? 'warning' : undefined} dimColor={a.status !== 'çalışıyor' && !isOpus(a)}>
+          <Text key={a.id} wrap="truncate-end" dimColor={a.status !== 'çalışıyor'}>
             {`${a.status === 'çalışıyor' ? '●' : a.status === 'hata' ? '✗' : '✓'} ${a.description || a.type} · ${a.type} · ${modelFamily(a.model)} · ${a.status} · ${durationLabel(now - a.startedAt)} · ~${Math.round(a.tokens / KILO)} bin token`}
           </Text>
         ))}
-        {hasOpus ? <Text color="warning">{OPUS_HINT}</Text> : null}
       </Box>
     )
   })
