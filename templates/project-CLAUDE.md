@@ -27,5 +27,6 @@ One paragraph: what it is, for whom, which stack. Current state: <phase / last m
 - When the direction changes: a row in DECISIONS, the old asset to `_archive/YYYY-MM-short-name/` (+WHY.md), CANONICAL updated; one commit. Cleanup, pivot, freeze, restore drill: `/cleanup`. The pre-commit memory gate is in `.githooks/` (bypass only if the user asks: `--no-verify`).
 
 ## Who does what
+- Work that changes behavior is tried in the running app with `/verify` (`.claude/skills/verify`; fill in the commands on first use).
 - `/code-review` before merging; the project's red lines are in `REVIEW.md` (root).
 - Model choice, tempo and Codex/agy rules: global CLAUDE.md (Codex only when the user says so, `AGENTS.md`).

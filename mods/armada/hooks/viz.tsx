@@ -1,22 +1,11 @@
-// What the hub's numbers mean: tones, burn rate, tempo, threshold alerts. Pure: no engine ($) access.
+// What the hub's numbers mean: tones, tempo, threshold alerts. Pure: no engine ($) access.
 import type { QuotaRow, QuotaWindow } from '../types'
 import { type Tempo, tempoLabel, tempoPct } from './habits'
 import { percentColor } from './lib'
 
 export type Tone = 'success' | 'warning' | 'error'
 
-const HOUR_MS = 3_600_000
-const WEEK_MS = 7 * 24 * HOUR_MS
 const WEEKLY_LABEL = 'weekly'
-/** Pace needs some history: below this elapsed share of a window the ETA is noise. */
-const MIN_ELAPSED_MS = 10 * 60_000
-
-/** Window length from its label: '5-hour', '3-hour', 'weekly'; null for anything else. */
-export function windowMs(label: string): number | null {
-  if (label === WEEKLY_LABEL) return WEEK_MS
-  const hours = /^(\d+)-hour$/.exec(label)
-  return hours ? Number(hours[1]) * HOUR_MS : null
-}
 
 export const isWeekly = (w: QuotaWindow): boolean => w.label === WEEKLY_LABEL && w.resetsAt !== null
 
@@ -31,20 +20,6 @@ export function windowTone(w: QuotaWindow, now: number, tempoOff = false): Tone 
   return !tempoOff && isWeekly(w) && w.resetsAt !== null
     ? tempoTone({ used: Math.round(w.percentUsed), tempo: tempoPct(w.resetsAt, now) })
     : percentColor(w.percentUsed)
-}
-
-/**
- * Milliseconds until a window fills at the pace so far, or null when it will not fill before it
- * resets (or there is too little history). 0 when already full.
- */
-export function burnEta(w: QuotaWindow, now: number): number | null {
-  const length = windowMs(w.label)
-  if (length === null || w.resetsAt === null) return null
-  if (w.percentUsed >= 100) return 0
-  const elapsed = length - Math.max(0, w.resetsAt - now)
-  if (w.percentUsed <= 0 || elapsed < MIN_ELAPSED_MS) return null
-  const eta = ((100 - w.percentUsed) / w.percentUsed) * elapsed
-  return now + eta < w.resetsAt ? Math.round(eta) : null
 }
 
 /** Claude's weekly tempo as the pane shows it; null while the weekly window or its reset is unknown. */

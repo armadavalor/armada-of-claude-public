@@ -4,12 +4,12 @@ import type { Color, Elements, RenderSurface } from 'claude-code'
 
 import type { DaySpend, AuditReport, ProjectRow, QuotaRow, QuotaWindow, UsageProvider, UsageSession } from '../types'
 import { summaryLine } from './audit'
-import { type Suggestion, type Tempo, tempoLabel } from './habits'
+import { type Suggestion, type Tempo, WEEKDAYS, tempoLabel } from './habits'
 import { HELP_FLOW, HELP_GROUPS, type HelpGroup, type HelpItem } from './help'
 import { type IconName, MUTED, RING_PX, SPARK_PX, TONE_COLOR, badgeSource, brandOf, brandSource, iconSource, ringSource, sparkSource } from './icons'
 import { fmtTokens, isKitBehind, kitLines, kitSyncable, kitVersionLabel, providerTotal, relTime, untilTime } from './lib'
 import type { KitStatus, SkillRow } from './lib'
-import { type Tone, burnEta, isWeekly, shortModel, sparkBlocks, tempoTone, windowTone } from './viz'
+import { type Tone, isWeekly, shortModel, sparkBlocks, tempoTone, windowTone } from './viz'
 
 export type El = Elements[RenderSurface]
 /** `width` is the room for the cards, in cells; `isGraphic` surfaces draw Svg and rounded cards. */
@@ -117,12 +117,20 @@ export function quotaShape(count: number, l: Layout): QuotaShape {
   return { isStacked, isRingAbove: own < RING_BESIDE_MIN, isSpread: count === 1 && own >= SOLO_WIDE }
 }
 
-/** The one time that matters: when the window fills at this pace, else when it resets. */
-function whenLine(el: El, l: Layout, w: QuotaWindow, now: number) {
+/** When a window resets: the time left, and on the weekly one the local day and hour before it. */
+export function resetText(w: QuotaWindow, now: number): string {
+  if (w.resetsAt === null) return 'reset time unknown'
+  const left = untilTime(w.resetsAt, now).replace(/^in (.*)$/, '$1 left')
+  if (!isWeekly(w)) return left
+  // Resets arrive a hair before the hour (08:59:59.9): round to the minute.
+  const at = new Date(Math.round(w.resetsAt / 60_000) * 60_000)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${WEEKDAYS[at.getDay()]} ${two(at.getHours())}:${two(at.getMinutes())} · ${left}`
+}
+
+function whenLine(el: El, w: QuotaWindow, now: number) {
   const { Text } = el
-  const eta = burnEta(w, now)
-  if (eta !== null) return pill(el, l, eta === 0 ? 'full' : `full ${untilTime(now + eta, now)}`, eta === 0 ? 'error' : 'warning')
-  return <Text size="caption" dimColor>{w.resetsAt === null ? 'reset time unknown' : untilTime(w.resetsAt, now).replace(/^in (.*)$/, '$1 left')}</Text>
+  return <Text size="caption" dimColor>{resetText(w, now)}</Text>
 }
 
 const windowName = (w: QuotaWindow) => (w.label === 'weekly' ? 'Week' : w.label)
@@ -156,7 +164,7 @@ function quotaCard(el: El, l: Layout, q: QuotaRow, now: number, shape: QuotaShap
         {ring}
         <Box flexDirection="column" alignItems={isAbove ? 'center' : 'flex-start'} rowGap={l.isGraphic ? 0.4 : 0} minWidth={0}>
           <Text weight="medium">{windowName(main)}</Text>
-          {whenLine(el, l, main, now)}
+          {whenLine(el, main, now)}
           {isWeekly(main) ? pace : null}
         </Box>
       </Box>
@@ -168,7 +176,7 @@ function quotaCard(el: El, l: Layout, q: QuotaRow, now: number, shape: QuotaShap
           </Box>
           {level(el, l, w.percentUsed, colorOf(w))}
           <Box justifyContent={isAbove ? 'center' : 'space-between'} alignItems="center" columnGap={1} rowGap={0.4} flexWrap="wrap">
-            {whenLine(el, l, w, now)}
+            {whenLine(el, w, now)}
             {isWeekly(w) ? pace : null}
           </Box>
         </Box>

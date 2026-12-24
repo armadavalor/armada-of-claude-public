@@ -150,7 +150,7 @@ export const pickSuggestion = (input: RuleInput, snoozes: Snoozes): Suggestion |
 export const snoozeFor = (snoozes: Snoozes, id: RuleId, now: number, how: Snooze['how']): Snoozes =>
   ({ ...snoozes, [id]: { until: now + SNOOZE_MS, how } })
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const SLOTS_SHOWN = 3
 const COMMANDS_SHOWN = 5
 

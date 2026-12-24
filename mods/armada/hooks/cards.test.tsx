@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { QuotaRow } from '../types'
-import { layoutOf, quotaShape, toggleKey } from './cards'
+import { layoutOf, quotaShape, resetText, toggleKey } from './cards'
 import { ringSource } from './icons'
 
 const NOW = 1_800_000_000_000
@@ -30,6 +30,14 @@ for (const count of [1, 2, 3]) {
     for (const c of cards) expect([c.props.flexGrow, c.props.width]).toEqual([1, '0%'])
   })
 }
+
+test('resetText: the weekly window names its reset day and hour, never a fill estimate', () => {
+  const now = new Date(2026, 11, 24, 21, 0).getTime()
+  const sat = new Date(2026, 11, 26, 9, 0).getTime() - 100
+  expect(resetText({ label: 'weekly', percentUsed: 87, resetsAt: sat }, now)).toBe('Sat 09:00 · 1d 11h left')
+  expect(resetText({ label: '5-hour', percentUsed: 90, resetsAt: now + 3 * HOUR }, now)).toBe('3h 0m left')
+  expect(resetText({ label: 'weekly', percentUsed: 100, resetsAt: null }, now)).toBe('reset time unknown')
+})
 
 test('ringSource draws no arc at 0 and keeps the arc within the ring past 100', () => {
   const arcs = (s: string) => s.match(/<circle/g)?.length

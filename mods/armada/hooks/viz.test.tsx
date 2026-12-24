@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { QuotaRow, QuotaWindow } from '../types'
-import { alertState, alertToasts, burnEta, claudeTempo, sparkBlocks, tempoTone, windowMs, windowTone } from './viz'
+import { alertState, alertToasts, claudeTempo, sparkBlocks, tempoTone, windowTone } from './viz'
 
 const NOW = 1_800_000_000_000
 const HOUR = 3_600_000
@@ -22,26 +22,6 @@ test('windowTone is pace-based on weekly windows, usage-based on others', async 
   expect(windowTone(win('weekly', 40, half), NOW)).toBe('success')
   expect(windowTone(win('5-hour', 72, NOW + HOUR), NOW)).toBe('warning')
   expect(windowTone(win('weekly', 90, null), NOW)).toBe('error')
-})
-
-test('windowMs reads the window length from its label', async () => {
-  expect(windowMs('5-hour')).toBe(5 * HOUR)
-  expect(windowMs('weekly')).toBe(7 * DAY)
-  expect(windowMs('monthly')).toBeNull()
-})
-
-test('burnEta: when the window fills at the pace so far', async () => {
-  // 50% used after 2.5 of 5 hours: fills exactly at the reset, so not before it.
-  expect(burnEta(win('5-hour', 50, NOW + 2.5 * HOUR), NOW)).toBeNull()
-  // 60% after 2 of 5 hours: 40% left at 30%/hour = 80 min, reset is in 3 hours.
-  expect(burnEta(win('5-hour', 60, NOW + 3 * HOUR), NOW)).toBe(80 * 60_000)
-  // Already full.
-  expect(burnEta(win('5-hour', 100, NOW + HOUR), NOW)).toBe(0)
-  // Too little history, nothing used, unknown window, unknown reset.
-  expect(burnEta(win('5-hour', 5, NOW + 5 * HOUR - 60_000), NOW)).toBeNull()
-  expect(burnEta(win('5-hour', 0, NOW + 3 * HOUR), NOW)).toBeNull()
-  expect(burnEta(win('monthly', 60, NOW + 3 * HOUR), NOW)).toBeNull()
-  expect(burnEta(win('5-hour', 60, null), NOW)).toBeNull()
 })
 
 const claude = (windows: QuotaWindow[]): QuotaRow[] => [{ provider: 'Claude', windows, asOf: NOW, missing: null }]

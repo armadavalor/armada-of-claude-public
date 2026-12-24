@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.37
+- `armada` 0.21.1: quota cards no longer guess when a window fills. The weekly one shows its reset day and hour ("Sat 09:00 · 1d 12h left"), the 5-hour one the time left.
+- New projects get a short `verify` skill (`.claude/skills/verify`): run the app, go through the changed flow, try to break it, report what you saw. Fill in the project's commands on first use. `/init-memory` adds it to an existing project too, and leaves files you already have alone.
+
 ## 1.36
 - `tempo`: `deniedMcpServers` may not close a connector in the desktop app; turn it off in the app there.
 - `core.md`: use absolute paths or `git -C` instead of `cd`; the archive read ban also rejected harmless commands that contained `cd`.
