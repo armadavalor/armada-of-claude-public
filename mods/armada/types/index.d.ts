@@ -21,6 +21,8 @@ export type QuotaWindow = { label: string; percentUsed: number; resetsAt: number
 
 export type QuotaRow = {
   provider: string
+  /** Account type (team, max …), where the card must tell two accounts apart. */
+  plan?: string
   windows: QuotaWindow[]
   asOf: number | null
   missing: string | null

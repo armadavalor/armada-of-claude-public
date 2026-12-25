@@ -7,7 +7,7 @@ import { summaryLine } from './audit'
 import { type Suggestion, type Tempo, WEEKDAYS, tempoLabel } from './habits'
 import { HELP_FLOW, HELP_GROUPS, type HelpGroup, type HelpItem } from './help'
 import { type IconName, MUTED, RING_PX, SPARK_PX, TONE_COLOR, badgeSource, brandOf, brandSource, iconSource, ringSource, sparkSource } from './icons'
-import { fmtTokens, isKitBehind, kitLines, kitSyncable, kitVersionLabel, providerTotal, relTime, untilTime } from './lib'
+import { CLI_PROVIDER, fmtTokens, isKitBehind, kitLines, kitSyncable, kitVersionLabel, providerTotal, quotaTitle, relTime, untilTime } from './lib'
 import type { KitStatus, SkillRow } from './lib'
 import { type Tone, isWeekly, shortModel, sparkBlocks, tempoTone, windowTone } from './viz'
 
@@ -143,7 +143,8 @@ function quotaCard(el: El, l: Layout, q: QuotaRow, now: number, shape: QuotaShap
     return tone === 'success' ? accent : TONE_COLOR[tone]
   }
   const [main, ...rest] = q.windows
-  if (!main) return null
+  const name = <Box key="name" alignItems="center" columnGap={1}>{picture(el, l, brandSource(q.provider), 18)}{heading(el, quotaTitle(q))}</Box>
+  if (!main) return card(el, l, `quota:${q.provider}`, [name, <Text key="missing" dimColor>{q.missing ?? ''}</Text>], shape.isStacked ? {} : SHARE)
   const isAbove = shape.isRingAbove && l.isGraphic
   const ring = l.isGraphic ? (
     <Box flexShrink={0}>
@@ -158,7 +159,7 @@ function quotaCard(el: El, l: Layout, q: QuotaRow, now: number, shape: QuotaShap
     ? <Text size="caption" color={tone === 'success' ? undefined : tone} dimColor={tone === 'success'}>{`${tempoLabel(tempo)} · expected ${pct(tempo.tempo)}`}</Text>
     : null
   return card(el, l, `quota:${q.provider}`, [
-    <Box key="name" alignItems="center" columnGap={1}>{picture(el, l, brandSource(q.provider), 18)}{heading(el, q.provider)}</Box>,
+    name,
     <Box key="windows" flexDirection={shape.isSpread ? 'row' : 'column'} columnGap={4} rowGap={l.isGraphic ? 1.5 : 0}>
       <Box key={`win:${main.label}`} flexDirection={isAbove ? 'column' : 'row'} alignItems="center" columnGap={2} rowGap={1} {...(shape.isSpread ? SHARE : {})}>
         {ring}
@@ -182,18 +183,27 @@ function quotaCard(el: El, l: Layout, q: QuotaRow, now: number, shape: QuotaShap
         </Box>
       ))}
     </Box>,
+    q.missing ? <Text key="missing" size="caption" dimColor>{q.missing}</Text> : null,
+    // Read in the background every quarter of an hour: say when.
+    q.provider === CLI_PROVIDER ? <Text key="as-of" size="caption" dimColor>{q.asOf ? `read: ${relTime(q.asOf, now)}` : 'read time unknown'}</Text> : null,
   ], shape.isStacked ? {} : SHARE)
 }
 
-/** A card per provider that has numbers, sharing the row equally; one without them takes no room. */
+/** A card per provider that has numbers, sharing the row equally, four as two rows of two. One without numbers takes no room, but the CLI account says why. */
 export function quotaCards(el: El, l: Layout, quotas: readonly QuotaRow[], tempo: Tempo | null, now: number, tempoOff: boolean) {
   const { Box, Text } = el
-  const live = quotas.filter(q => q.windows.length > 0)
+  const live = quotas.filter(q => q.windows.length > 0 || (q.provider === CLI_PROVIDER && q.missing))
   if (live.length === 0) return card(el, l, 'quota-empty', <Text dimColor>{quotas.find(q => q.missing)?.missing ?? 'reading quota…'}</Text>)
-  const shape = quotaShape(live.length, l)
+  const perRow = live.length === 4 ? 2 : live.length
+  const shape = quotaShape(perRow, l)
+  const lines = live.length === perRow ? [live] : [live.slice(0, perRow), live.slice(perRow)]
   return (
-    <Box key="quotas" flexDirection={shape.isStacked ? 'column' : 'row'} gap={CARD_GAP}>
-      {live.map(q => quotaCard(el, l, q, now, shape, q.provider === 'Claude' ? tempo : null, tempoOff))}
+    <Box key="quotas" flexDirection="column" gap={CARD_GAP}>
+      {lines.map((line, i) => (
+        <Box key={`quotas:${i}`} flexDirection={shape.isStacked ? 'column' : 'row'} gap={CARD_GAP}>
+          {line.map(q => quotaCard(el, l, q, now, shape, q.provider === 'Claude' ? tempo : null, tempoOff))}
+        </Box>
+      ))}
     </Box>
   )
 }

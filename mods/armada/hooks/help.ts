@@ -10,6 +10,8 @@ export type HelpItem = {
   group: HelpGroup
   /** Text placed in the prompt box on press; absent = a key/gesture, not typeable. */
   fill?: string
+  /** A skill not everyone installs: listed only where it is loaded. */
+  isOptional?: boolean
 }
 
 /** One loaded slash command, as `$.command.list()` gives it. */
@@ -44,6 +46,7 @@ export const HELP_ITEMS: readonly HelpItem[] = [
   { group: 'Skills', command: '/armada-watch <link>', when: 'watch, transcribe and sum up a video', fill: '/armada-watch ' },
   { group: 'Skills', command: '/codex-worker <task>', when: 'hand work to the Codex quota', fill: '/codex-worker ' },
   { group: 'Skills', command: '/agy-worker <task>', when: 'hand work to the Antigravity quota', fill: '/agy-worker ' },
+  { group: 'Skills', command: '/second-account <task>', when: 'hand work to the other account the terminal claude is on', fill: '/second-account ', isOptional: true },
   { group: 'Skills', command: '/tool-routes <tool>', when: 'setup path and pitfalls of outside tools', fill: '/tool-routes ' },
   { group: 'Skills', command: '/rea <file>', when: 'reverse engineering: app, dll, apk, site', fill: '/rea ' },
   { group: 'Skills', command: '/install-anti-slop', when: 'add anti-slop lint rules to a repo', fill: '/install-anti-slop' },
@@ -78,7 +81,9 @@ export function modHelpItems(commands: readonly CommandEntry[]): HelpItem[] {
 /** The whole guide: fixed Armada and Session rows around the mods loaded now. */
 export function helpItems(commands: readonly CommandEntry[]): HelpItem[] {
   const mods = modHelpItems(commands)
-  return HELP_GROUPS.flatMap(group => (group === 'Mods' ? mods : HELP_ITEMS.filter(i => i.group === group)))
+  const names = new Set(commands.map(c => c.name))
+  const own = HELP_ITEMS.filter(i => !i.isOptional || names.has(commandName(i)))
+  return HELP_GROUPS.flatMap(group => (group === 'Mods' ? mods : own.filter(i => i.group === group)))
 }
 
 /** Markdown cheat-sheet for /armada. */

@@ -19,6 +19,14 @@ test('quotaShape: one card fills the row, two and three share it, a narrow pane 
   expect(quotaShape(1, layoutOf(44, true))).toEqual({ isStacked: false, isRingAbove: false, isSpread: false })
 })
 
+test('four providers sit in two rows of two', async ($, on) => {
+  on('clock.now', () => ({ value: NOW }))
+  on('state.get', { plugin: 'armada' }, ($, e, next) => (e.key === 'quotas' ? { value: { value: [...ALL, quota('Claude CLI')], version: 1 } } : next(e)))
+  const ui = await $.ui.mount({ plugin: 'armada', surface: 'desktop', component: 'Pane', props: paneProps, requestId: 'armada' })
+  const rows = (await ui.findAll({ type: 'Box' })).filter(b => b.key?.startsWith('quotas:'))
+  expect(rows.map(r => r.props.flexDirection)).toEqual(['row', 'row'])
+})
+
 for (const count of [1, 2, 3]) {
   test(`${count} provider(s) with numbers: as many cards, each an equal share`, async ($, on) => {
     on('clock.now', () => ({ value: NOW }))

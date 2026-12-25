@@ -1,10 +1,10 @@
 {
   "name": "armada",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "engines": {
     "claude-code": ">=2.1.333"
   },
-  "description": "Armada of Claude: start dashboard (Claude/Codex/Antigravity quotas, daily token spend + git state of your projects), collapsible command guide, project memory (HANDOFF/DECISIONS/CANONICAL), /handoff, /check, /init-memory, /armada, daily brief + habit suggestions (/suggestions), weekly/monthly audit report (/audit)",
+  "description": "Armada of Claude: start dashboard (Claude/Codex/Antigravity and second Claude account quotas, daily token spend + git state of your projects), collapsible command guide, project memory (HANDOFF/DECISIONS/CANONICAL), /handoff, /check, /init-memory, /armada, daily brief + habit suggestions (/suggestions), weekly/monthly audit report (/audit)",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Armada of Claude"

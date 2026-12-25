@@ -1,5 +1,6 @@
 // The hub's drawings as SVG text. Pure. An Svg is drawn as an image and cannot read the theme, so its colors are fixed ones
 // that hold on a dark and a light background.
+import { CLI_PROVIDER } from './lib'
 import type { Tone } from './viz'
 
 export const TONE_COLOR: Record<Tone, string> = { success: '#7cc49a', warning: '#e3b04f', error: '#e07a63' }
@@ -15,7 +16,7 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
   Antigravity: { color: '#79b2f2', path: 'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81' },
 }
 const OTHER: Brand = { color: MUTED, path: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z' }
-export const brandOf = (provider: string): Brand => BRANDS[provider] ?? OTHER
+export const brandOf = (provider: string): Brand => BRANDS[provider === CLI_PROVIDER ? 'Claude' : provider] ?? OTHER
 
 const svg = (w: number, h: number, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
 

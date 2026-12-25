@@ -60,6 +60,14 @@ Her projede bir kez, o repoda açılan oturumda: `/init-memory <projenin yönü,
 | `INBOX.md` | katkı kutusu: başka projelerdeki oturumlar kiti doğrudan düzenlemez, buraya satır ekler |
 | `REVIEW.md` | eskiyen tarihli bilgiler; `-Check` 30 günü geçen satırı işaretler |
 
+## İkinci Claude hesabı (isteğe bağlı)
+CLI üzerinden bir hesap daha bağlayabilirsin: masaüstü uygulaması ana hesabında kalır, terminalde öbür hesaba girersin
+(`claude auth login`). Hangi plan olduğu fark etmez; aynı kurumdaki iki koltuk
+tek hesap sayılır.
+- Panel o hesabın kota kartını kendiliğinden gösterir. Tek hesapta kart çıkmaz.
+- İş devretmek için `templates/optional/second-account` klasörünü `~/.claude/skills/second-account` altına kopyala, yeni oturum
+  aç ve "use the second account" de. Kopyalamadıkça hiçbir şey yapmaz.
+
 ## Modlar
 Her zaman kurulur: `armada` (panel, `/hub`, `/handoff`, `/check`, `/init-memory`, `k` ile komut rehberi), `cache-tax`
 (soğumuş prompt cache'e göndermeden önce uyarır), `reflect` (düzeltmeyi `docs/LESSONS.md`'ye ders olarak

@@ -60,6 +60,14 @@ Per project, once, in a session opened in that repo: `/init-memory <one-line pro
 | `INBOX.md` | inbox: sessions in other projects add a line here instead of editing the kit directly |
 | `REVIEW.md` | dated facts that go stale; `-Check` flags rows older than 30 days |
 
+## A second Claude account (optional)
+You can connect one more account through the CLI: keep the desktop app on your main account and sign the terminal in to the
+other one (`claude auth login`). Any plan works; two seats in the same
+organization count as one account.
+- The hub then shows that account's quota card by itself. With one account there is no card.
+- To hand work to it, copy `templates/optional/second-account` to `~/.claude/skills/second-account`, start a new session and say
+  "use the second account". Until you copy it, it does nothing.
+
 ## Mods
 Always installed: `armada` (dashboard, `/hub`, `/handoff`, `/check`, `/init-memory`, command guide on `k`), `cache-tax`
 (warns before sending into a cold prompt cache), `reflect` (offers to save a correction as a lesson in

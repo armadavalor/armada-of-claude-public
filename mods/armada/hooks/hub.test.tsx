@@ -11,7 +11,7 @@ const LIMITS = [{ kind: 'five_hour', percentUsed: 42, resetsAt: new Date(NOW + 2
 type TestFn = Extract<Parameters<typeof test>[2], (...a: never[]) => unknown>
 type On = Parameters<TestFn>[1]
 type $T = Parameters<TestFn>[0]
-type Host = { isUp?: boolean; store?: Record<string, unknown>; limits?: unknown[]; isHung?: boolean; refused?: string; onKitScan?: () => Promise<{ exitCode: number; stdout: string }> }
+type Host = { isUp?: boolean; store?: Record<string, unknown>; limits?: unknown[]; isHung?: boolean; refused?: string; onKitScan?: () => Promise<{ exitCode: number; stdout: string }>; org?: string; cli?: () => { exitCode: number; stdout: string } }
 
 const localDay = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
@@ -20,6 +20,7 @@ const kindOf = (argv: readonly string[]): string => {
   const line = argv.join(' ')
   if (/install\.ps1/.test(line)) return 'kit'
   if (/app-server/.test(line)) return 'codex'
+  if (/claude -p \/usage/.test(line)) return 'cli'
   if (argv[0] === 'agy') return 'agy'
   if (/--days/.test(line)) return 'trend'
   if (/daily-usage/.test(line)) return 'usage'
@@ -37,7 +38,7 @@ function fakeHost(on: On, host: Host = {}) {
   on('store.set', ($, e) => { mem[e.key] = JSON.parse(JSON.stringify(e.value)); return { value: undefined } })
   on('store.delete', ($, e) => { delete mem[e.key]; return { value: undefined } })
   on('store.keys', () => ({ value: Object.keys(mem) }))
-  mock.env(on, { CLAUDE_CONFIG_DIR: 'C:/cfg', OS: 'Windows_NT' })
+  mock.env(on, { CLAUDE_CONFIG_DIR: 'C:/cfg', OS: 'Windows_NT', ...(host.org ? { CLAUDE_CODE_ORGANIZATION_UUID: host.org } : {}) })
   const files: Record<string, string> = {
     'C:/cfg/armada-kit.json': JSON.stringify({ kitPath: 'C:/kit', version: '1.33', installedAt: 'x' }),
     'C:/kit/manifest.json': JSON.stringify({ version: '1.33' }),
@@ -70,6 +71,7 @@ function fakeHost(on: On, host: Host = {}) {
     if (kind === 'kit') { const r = host.onKitScan ? await host.onKitScan() : { exitCode: 0, stdout: CHECK }; return ok(r.stdout, r.exitCode) }
     if (kind === 'codex') return ok('{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":31,"windowDurationMins":300,"resetsAt":null}}}}')
     if (kind === 'agy') return ok(JSON.stringify({ command: { data: { groups: [{ buckets: [{ window: 'weekly', remaining_fraction: 0.9 }] }] } } }))
+    if (kind === 'cli') { const r = host.cli?.() ?? { exitCode: 1, stdout: '' }; return ok(r.stdout, r.exitCode) }
     if (kind === 'trend') return ok(JSON.stringify({ days: [{ date: localDay(NOW - 86_400_000), total: 5e6 }, { date: localDay(NOW), total: 1e6 }] }))
     if (kind === 'usage') return ok(JSON.stringify({ date: localDay(NOW), providers: [{ provider: 'Claude', sessions: [{ id: 'a', input: 0, cacheWrite: 0, cacheRead: 0, output: 3e6, total: 3e6, lastAt: NOW }] }] }))
     if (kind === 'project') return ok(e.argv.includes('log') ? '1790000000\x1ffeat: x' : '## main\n M a.ts')
@@ -229,4 +231,53 @@ test("a command name the person's own skill holds costs that command only, not t
   h.mem.claudeLimits = { limits: [{ ...LIMITS[0], percentUsed: 77 }], at: NOW }
   await h.clock.advance(5 * MINUTE)
   expect(await ui.find({ text: '77%' })).toBeDefined()
+})
+
+const cliUsage = (usage: string) => ({ exitCode: 0, stdout: JSON.stringify({ plan: 'team', at: NOW, usage }) })
+const CLI_CARD = 'card:quota:Claude CLI'
+
+test('the CLI account gets its own card; the main card and its cache stay on the session account', CONFIGURED, async ($, on) => {
+  const h = fakeHost(on, { isUp: true, org: 'org-a', store: { claudeLimits: { limits: [{ ...LIMITS[0], percentUsed: 99 }], at: NOW } },
+    cli: () => cliUsage('Current session: 6% used · resets Oct 19, 3pm (X)\nCurrent week (all models): 13% used · resets Oct 23, 7am (X)') })
+  await start($)
+  await h.clock.settle()
+  const ui = await mountPane($)
+  for (const text of [/Claude CLI · Team/, /6%/, /13%/, /Fri 07:00/, /read: just now/]) expect(await ui.find({ key: CLI_CARD, text })).toBeDefined()
+  expect(await ui.find({ key: 'card:quota:Claude', text: /42%/ })).toBeDefined()
+  expect(Object.keys(h.mem)).toContain('claudeLimits:org-a')
+  await h.clock.advance(60 * MINUTE)
+  expect(h.count('cli')).toBeLessThanOrEqual(5)
+})
+
+test('no second account, no CLI card; one that signed out goes away; unreadable usage says so', CONFIGURED, async ($, on) => {
+  let answer = cliUsage('new wording')
+  const h = fakeHost(on, { isUp: true, org: 'org-a', cli: () => answer })
+  await start($)
+  await h.clock.settle()
+  const ui = await mountPane($)
+  expect(await ui.find({ key: CLI_CARD, text: /could not read/ })).toBeDefined()
+  answer = { exitCode: 0, stdout: '{}' }
+  await ui.press({ key: 'refresh' })
+  await h.clock.settle()
+  expect(await ui.find({ key: CLI_CARD })).toBeUndefined()
+  expect(await ui.find({ key: 'card:quota:Claude' })).toBeDefined()
+})
+
+test("another account's cached row is not drawn here, and a window past its reset shows no number", CONFIGURED, async ($, on) => {
+  const row = (percentUsed: number) => ({ row: { provider: 'Claude CLI', asOf: NOW - 20 * MINUTE, missing: null, windows: [{ label: '5-hour', percentUsed, resetsAt: NOW - MINUTE }] } })
+  const h = fakeHost(on, { isUp: true, org: 'org-b', store: { 'cache:claude-cli:org-a': { at: NOW, value: row(91) }, 'cache:claude-cli:org-b': { at: NOW - 60 * MINUTE, value: row(73) } } })
+  await start($)
+  await h.clock.settle()
+  const ui = await mountPane($)
+  expect(h.count('cli')).toBe(1)
+  expect(await ui.find({ key: CLI_CARD, text: /has reset/ })).toBeDefined()
+  for (const text of [/91/, /73/]) expect(await ui.find({ key: CLI_CARD, text })).toBeUndefined()
+})
+
+test('a terminal session (the app names no account) never reads the CLI account', CONFIGURED, async ($, on) => {
+  const h = fakeHost(on, { isUp: true })
+  await start($)
+  await h.clock.settle()
+  expect(h.count('cli')).toBe(0)
+  expect(await (await mountPane($)).find({ key: CLI_CARD })).toBeUndefined()
 })

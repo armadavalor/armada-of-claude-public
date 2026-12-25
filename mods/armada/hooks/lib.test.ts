@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { addToLayer, classifySkills, claudeQuota, effectiveProjects, dailyTotal, fmtTokens, isKitBehind, kitLines, kitSkillNames, kitSyncToast, kitSyncable, kitVersionLabel, liveLimits, optionList, parseAgyUsage, parseKitCheck, parseCodexAppServer, parseCodexLine, parseDailySeries, parseDailyUsage, parseGitStatus, parseLastCommit, parseProjectInput, parseProjects, projectForCwd, providerTotal, removeFromLayer, skillSummary, withToday } from './lib'
+import { addToLayer, classifySkills, claudeQuota, effectiveProjects, dailyTotal, fmtTokens, isKitBehind, kitLines, kitSkillNames, kitSyncToast, kitSyncable, kitVersionLabel, liveLimits, optionList, parseAgyUsage, parseCliUsage, liveRow, parseKitCheck, parseCodexAppServer, parseCodexLine, parseDailySeries, parseDailyUsage, parseGitStatus, parseLastCommit, parseProjectInput, parseProjects, projectForCwd, providerTotal, removeFromLayer, skillSummary, withToday } from './lib'
 
 // Windows-style path without backslash escapes in source.
 const win = (path: string) => path.split('/').join(String.fromCharCode(92))
@@ -37,6 +37,50 @@ test('parseAgyUsage turns what remains into what is used; per window the fullest
   expect(parseAgyUsage('Please sign in', 1)).toBe(null)
   expect(parseAgyUsage('{"error":"x"}', 1)).toBe(null)
   expect(parseAgyUsage('null', 1)).toBe(null)
+})
+
+const cliOut = (usage: unknown) => JSON.stringify({ plan: 'team', at: 7, usage })
+const USAGE = `You are currently using your subscription to power your Claude Code usage
+
+Current session: 6% used · 2h 43m of 5h · resets Dec 25, 10:20pm (Europe/Istanbul)
+Current week (all models): 1% used · day 4 of 7 · resets Dec 29, 7am (Europe/Istanbul)
+
+Last 24h · 696 requests · 14 sessions
+  88%  Start fresh when you switch tasks · run /clear`
+
+test('parseCliUsage reads both windows and their resets from the /usage text', () => {
+  const now = new Date(2026, 11, 25, 19, 30).getTime()
+  expect(parseCliUsage(cliOut(USAGE), now)).toEqual({ row: { provider: 'Claude CLI', plan: 'team', asOf: 7, missing: null, windows: [
+    { label: '5-hour', percentUsed: 6, resetsAt: new Date(2026, 11, 25, 22, 20).getTime() },
+    { label: 'weekly', percentUsed: 1, resetsAt: new Date(2026, 11, 29, 7).getTime() },
+  ] } })
+})
+
+test('parseCliUsage: noon, midnight, the turn of the year and a reset it cannot read', () => {
+  const now = new Date(2026, 11, 30, 9).getTime()
+  const reset = (text: string) => parseCliUsage(cliOut(`Current session: 0% used · ${text}`), now)?.row?.windows[0]?.resetsAt
+  expect(reset('resets Dec 30, 12pm (X)')).toBe(new Date(2026, 11, 30, 12).getTime())
+  expect(reset('resets Dec 31, 12:05am (X)')).toBe(new Date(2026, 11, 31, 0, 5).getTime())
+  expect(reset('resets Jan 2, 7am (X)')).toBe(new Date(2027, 0, 2, 7).getTime())
+  expect(reset('resets in a while')).toBe(null)
+})
+
+test('parseCliUsage makes up no number: changed text is missing, no second account is no row, no answer is null', () => {
+  const row = parseCliUsage(cliOut('Session usage: six percent'), 1)?.row
+  expect(row?.windows).toEqual([])
+  expect(row?.missing).not.toBe(null)
+  const half = parseCliUsage(JSON.stringify({ usage: 'Current session: 6% used' }), 1)?.row
+  expect([half?.windows.length, half?.asOf]).toEqual([1, null])
+  expect(half?.missing).toContain('weekly')
+  expect(parseCliUsage('{}', 1)).toEqual({ row: null })
+  for (const out of ['', 'null', 'command not found']) expect(parseCliUsage(out, 1)).toBe(null)
+})
+
+test('liveRow drops a window past its reset and says so', () => {
+  const row = { provider: 'Claude CLI', asOf: 1, missing: null, windows: [{ label: 'a', percentUsed: 91, resetsAt: 50 }, { label: 'b', percentUsed: 5, resetsAt: 500 }] }
+  expect(liveRow(row, 10)).toBe(row)
+  expect(liveRow(row, 100).windows.map(w => w.label)).toEqual(['b'])
+  expect(liveRow(row, 100).missing).not.toBe(null)
 })
 
 test('parseCodexAppServer reads the rateLimits/read answer, stamped now', () => {

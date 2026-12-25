@@ -16,6 +16,7 @@ import type { SessionHabit, Snoozes, Suggestion } from './habits'
 import type { CommandEntry } from './help'
 import { helpItems, helpText, parseCheckArgs, parseDirection } from './help'
 import {
+  CLI_PROVIDER,
   autoNoteText,
   claudeQuota,
   clip,
@@ -24,7 +25,9 @@ import {
   effectiveProjects,
   fmtTokens,
   liveLimits,
+  liveRow,
   parseAgyUsage,
+  parseCliUsage,
   parseCodexAppServer,
   parseCodexLine,
   parseDailySeries,
@@ -38,6 +41,7 @@ import {
   parseProjectInput,
   parseProjects,
   projectForCwd,
+  quotaTitle,
   relTime,
   removeFromLayer,
   untilTime,
@@ -86,6 +90,9 @@ const CODEX_FRESH_MS = 4 * 60_000
 /** Starts the Antigravity CLI for some seconds, for a limit that moves by the week. */
 const AGY_FRESH_MS = 15 * 60_000
 const AGY_TIMEOUT_MS = 20_000
+/** Starts the Claude CLI twice, about 7 s together. */
+const CLI_FRESH_MS = 15 * 60_000
+const CLI_TIMEOUT_MS = 45_000
 /** Reads every transcript touched today (seconds of disk work): not on every tick. */
 const USAGE_FRESH_MS = 10 * 60_000
 const KIT_FRESH_MS = 30 * 60_000
@@ -169,6 +176,25 @@ const CODEX_LIVE_PS = [
   ...CODEX_RPC.map(line => `$p.StandardInput.WriteLine('${line}')`),
   `$p.StandardInput.Flush();$d=(Get-Date).AddSeconds(${CODEX_LIVE_TIMEOUT_S})`,
   `try{while((Get-Date) -lt $d){$r=$p.StandardOutput.ReadLineAsync();if(-not $r.Wait([Math]::Max(1,[int]($d-(Get-Date)).TotalMilliseconds))){break};$l=$r.Result;if($null -eq $l){break};if($l -match '^\\{[^{]*"id":2,'){[Console]::Out.Write($l);break}}}finally{try{$p.Kill()}catch{}}`,
+].join(';')
+
+/**
+ * The terminal `claude` login's usage: no tokens, no transcript. The CLAUDE and ANTHROPIC variables go first, or the CLI reads this
+ * session's account (CONFIG_DIR stays: the login lives there); no setting sources, or it loads every mod and MCP server (42 s, not 6). `{}` = no CLI, signed out or same account.
+ */
+const CLI_USAGE_PS = [
+  `$ErrorActionPreference='SilentlyContinue';$own=$env:CLAUDE_CODE_ORGANIZATION_UUID`,
+  `Get-ChildItem Env:|Where-Object{$_.Name -match '^(CLAUDE(?!_CONFIG_DIR$)|ANTHROPIC)'}|ForEach-Object{Remove-Item "Env:$($_.Name)"}`,
+  `Set-Location ([IO.Path]::GetTempPath())`,
+  `$a=if(Get-Command claude){claude auth status|ConvertFrom-Json}`,
+  `if(-not $a.loggedIn -or -not $a.orgId -or $a.orgId -eq $own){'{}';exit 0}`,
+  `$u=claude -p /usage --output-format json --no-session-persistence --setting-sources=`,
+  `if($LASTEXITCODE -ne 0){exit 1}`,
+  `$d=if($env:CLAUDE_CONFIG_DIR){$env:CLAUDE_CONFIG_DIR}else{$HOME}`,
+  `$m=[regex]::Match([IO.File]::ReadAllText((Join-Path $d '.claude.json')),'"cachedUsageUtilization"\\s*:\\s*\\{\\s*"fetchedAtMs"\\s*:\\s*(\\d+)')`,
+  `$at=if($m.Success){[long]$m.Groups[1].Value}`,
+  `@{plan=$a.subscriptionType;at=$at;usage=[string]($u|ConvertFrom-Json).result}|ConvertTo-Json -Compress`,
+  `exit 0`,
 ].join(';')
 
 async function git($: Api, root: string, args: string[]) {
@@ -333,7 +359,7 @@ async function closeAdd($: Api): Promise<void> {
   await update($, projectError, () => '')
 }
 
-const QUOTA_ORDER = ['Claude', 'Codex', 'Antigravity']
+const QUOTA_ORDER = ['Claude', CLI_PROVIDER, 'Codex', 'Antigravity']
 
 async function putQuota($: Api, row: QuotaRow): Promise<void> {
   await update($, quotas, rows => [...rows.filter(r => r.provider !== row.provider), row]
@@ -379,6 +405,25 @@ const agySource = ($: Api): Source<QuotaRow> => ({
   },
   show: row => putQuota($, row),
 })
+
+/** Only the desktop app names its sessions' account; a terminal session is on the CLI's own, so it has no second one. */
+async function refreshCli($: Api, isForced = false): Promise<number> {
+  const org = await $.env.get('CLAUDE_CODE_ORGANIZATION_UUID')
+  if (!org) return 0
+  return refreshCached<{ row: QuotaRow | null }>($, {
+    // Per account: what is a second account here is the own one in a session signed in to it.
+    key: `claude-cli:${org}`,
+    isFresh: (e, now) => isYoung(e.at, now, CLI_FRESH_MS),
+    load: async () => {
+      const res = await run($, [await psExe($), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', CLI_USAGE_PS], CLI_TIMEOUT_MS)
+      return res.ok ? parseCliUsage(res.out, await $.clock.now()) : null
+    },
+    show: async ({ row }) => {
+      if (row) await putQuota($, liveRow(row, await $.clock.now()))
+      else await update($, quotas, rows => rows.filter(r => r.provider !== CLI_PROVIDER))
+    },
+  }, isForced)
+}
 
 type ProjectsRead = { readonly signature: string; readonly rows: ProjectRow[] }
 
@@ -434,7 +479,7 @@ async function refreshHub($: Api, optionEntries: readonly string[], isForced = f
   void refreshTrend($).catch(() => undefined)
   const [usageAt, projectsAt] = await Promise.allSettled([
     refreshUsage($, isForced), refreshProjects($, optionEntries, isForced),
-    refreshClaude($), refreshCodex($, isForced), refreshCached($, agySource($), isForced), refreshKit($, isForced), refreshAuditMetrics($),
+    refreshClaude($), refreshCodex($, isForced), refreshCached($, agySource($), isForced), refreshCli($, isForced), refreshKit($, isForced), refreshAuditMetrics($),
   ])
   const ats = [usageAt, projectsAt].map(r => (r.status === 'fulfilled' ? r.value : 0)).filter(at => at > 0)
   const now = await $.clock.now()
@@ -463,9 +508,12 @@ async function notifyThresholds($: Api) {
 
 /** Live limits are cached; a new session shows the last ones (with their age) until its first answer. */
 async function claudeRow($: Api, limits: readonly ClaudeLimit[], now: number, isNews: boolean): Promise<QuotaRow> {
-  const cached = (await $.store.get(CLAUDE_LIMITS_KEY)) as CachedLimits | undefined
+  // Per account: a terminal session on another account must not feed this one's card and tempo.
+  const org = await $.env.get('CLAUDE_CODE_ORGANIZATION_UUID')
+  const key = org ? `${CLAUDE_LIMITS_KEY}:${org}` : CLAUDE_LIMITS_KEY
+  const cached = (await $.store.get(key)) as CachedLimits | undefined
   if (limits.length > 0 && (isNews || !cached)) {
-    await $.store.set(CLAUDE_LIMITS_KEY, { limits: [...limits], at: now })
+    await $.store.set(key, { limits: [...limits], at: now })
     return claudeQuota(limits, now)
   }
   const live = cached ? liveLimits(cached.limits, now) : []
@@ -1078,9 +1126,9 @@ export const register: Register = (on, options) => {
     const qs = await read($, quotas)
     const rows = await read($, projects)
     const qLines = qs.map(q =>
-      q.missing
-        ? `- **${q.provider}**: ${q.missing}`
-        : `- **${q.provider}**: ${q.windows.map(w => `${w.label} ${Math.round(w.percentUsed)}% (${untilTime(w.resetsAt, now)})`).join(' · ')}`,
+      q.windows.length === 0
+        ? `- **${quotaTitle(q)}**: ${q.missing}`
+        : `- **${quotaTitle(q)}**: ${q.windows.map(w => `${w.label} ${Math.round(w.percentUsed)}% (${untilTime(w.resetsAt, now)})`).join(' · ')}`,
     )
     const pLines = list.length === 0 ? [`- ${NO_PROJECTS}`] : rows.map(r =>
       r.error

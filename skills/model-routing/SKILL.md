@@ -1,6 +1,6 @@
 ---
 name: model-routing
-description: Read before delegating work (subagent, start_session, Workflow, child session) or when choosing the model/effort. Covers which work goes to haiku, sonnet or opus, the work that must not go to a cheap model, and the Codex/agy (second/third quota) rule.
+description: Read before delegating work (subagent, start_session, Workflow, child session) or when choosing the model/effort. Covers which work goes to haiku, sonnet or opus, the work that must not go to a cheap model, and the extra-quota (Codex, agy, second account) rule.
 ---
 
 # Model routing
@@ -27,5 +27,5 @@ The main session does work whose context is already set up itself, no matter how
 - Without `model` in `start_session`, the child takes the main session's model (opus). Name the `model` for a non-code child (sonnet or haiku); leave it empty for code work.
 - In a Workflow, `effort` follows the work: `low` for a mechanical stage, high only for the hardest verify/judge stage. Main session opus, effort=medium (profile); `/effort high` for hard work. The `/effort` setting is specific to a model: it does not carry over to a new model version. An interrupted workflow is not restarted, it is resumed with `p` in `/workflows`.
 
-## Codex and agy (extra quotas): only if the user asks
-If the user explicitly says "codex", mechanical work, tests, docs and independent review go to the Codex CLI with the `codex-worker` skill. If they say "agy / antigravity / gemini", use `agy-worker` (the old `gemini` CLI login is dead). Unless the user asks, the workers are Claude agents (the table above).
+## Codex, agy and a second account (extra quotas): only if the user asks
+If the user explicitly says "codex", mechanical work, tests, docs and independent review go to the Codex CLI with the `codex-worker` skill. If they say "agy / antigravity / gemini", use `agy-worker` (the old `gemini` CLI login is dead). If they say "use the second account" and the optional `second-account` skill is installed, use that; model and effort follow the table above. Unless the user asks, the workers are Claude agents (the table above).

@@ -50,6 +50,16 @@ test('helpItems keeps group order: Armada, Mods, Session', () => {
   expect(groups.lastIndexOf('Mods')).toBeLessThan(groups.indexOf('Session'))
 })
 
+test('an optional skill is listed only where it is loaded', () => {
+  const optional = HELP_ITEMS.filter(i => i.isOptional)
+  expect(optional.length).toBeGreaterThan(0)
+  for (const item of optional) {
+    const name = item.command.slice(1).split(' ')[0] ?? ''
+    expect(helpItems(LOADED)).not.toContain(item)
+    expect(helpItems([...LOADED, cmd(name, 'x', 'user')])).toContain(item)
+  }
+})
+
 test('helpText lists the flow and groups; Mods only when a mod command is loaded', () => {
   const none = helpText(helpItems([]))
   expect(none.startsWith('**Daily flow:**')).toBe(true)

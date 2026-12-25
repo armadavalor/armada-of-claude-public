@@ -214,6 +214,63 @@ export const parseCodexAppServer = (stdout: string, now: number): QuotaRow | nul
   return null
 }
 
+/** The card of the account the terminal `claude` is signed in to, when it is not this session's own. */
+export const CLI_PROVIDER = 'Claude CLI'
+
+export const quotaTitle = (q: QuotaRow): string =>
+  q.plan ? `${q.provider} · ${q.plan.charAt(0).toUpperCase()}${q.plan.slice(1)}` : q.provider
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const CLI_WINDOWS: readonly (readonly [string, RegExp])[] = [
+  ['5-hour', /^Current session: (\d+(?:\.\d+)?)% used(.*)$/m],
+  ['weekly', /^Current week \(all models\): (\d+(?:\.\d+)?)% used(.*)$/m],
+]
+
+/** "resets Dec 29, 7am" in this machine's time, as the CLI prints it. It names no year: a date well past is next year's. */
+const parseResetText = (text: string, now: number): number | null => {
+  const m = /resets ([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm)/.exec(text)
+  const month = MONTHS.indexOf(m?.[1] ?? '')
+  if (!m || month < 0) return null
+  const hour = (Number(m[3]) % 12) + (m[5] === 'pm' ? 12 : 0)
+  const inYear = (year: number) => new Date(year, month, Number(m[2]), hour, Number(m[4] ?? 0)).getTime()
+  const year = new Date(now).getFullYear()
+  return inYear(year) < now - DAY ? inYear(year + 1) : inYear(year)
+}
+
+/** The CLI account as CLI_USAGE_PS prints it. `row` null = no second account to show; the whole null = not an answer. */
+export const parseCliUsage = (stdout: string, now: number): { row: QuotaRow | null } | null => {
+  let o: { plan?: unknown; usage?: unknown; at?: unknown } | null
+  try {
+    o = JSON.parse(stdout)
+  } catch {
+    return null
+  }
+  if (typeof o !== 'object' || o === null) return null
+  if (typeof o.usage !== 'string') return { row: null }
+  const usage = o.usage
+  const windows = CLI_WINDOWS.flatMap(([label, line]): QuotaWindow[] => {
+    const m = line.exec(usage)
+    return m ? [{ label, percentUsed: Number(m[1]), resetsAt: parseResetText(m[2] ?? '', now) }] : []
+  })
+  const lost = CLI_WINDOWS.map(([label]) => label).filter(label => !windows.some(w => w.label === label))
+  return {
+    row: {
+      provider: CLI_PROVIDER,
+      ...(typeof o.plan === 'string' && o.plan ? { plan: o.plan } : {}),
+      windows,
+      // Offline, /usage repeats its last numbers and says nothing: `at` is when the CLI really got them.
+      asOf: typeof o.at === 'number' ? o.at : null,
+      missing: windows.length === 0 ? 'could not read the usage (/usage may have changed its wording)' : lost.length > 0 ? `could not read: ${lost.join(', ')} (/usage may have changed its wording)` : null,
+    },
+  }
+}
+
+/** A window past its reset no longer tells the truth: it goes, and the row says so. */
+export const liveRow = (row: QuotaRow, now: number): QuotaRow => {
+  const windows = row.windows.filter(w => w.resetsAt === null || w.resetsAt > now)
+  return windows.length === row.windows.length ? row : { ...row, windows, missing: 'a window has reset, its new usage is not read yet' }
+}
+
 const CLAUDE_KINDS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' }
 
 export type ClaudeLimit = { kind: string; percentUsed: number; resetsAt?: string }

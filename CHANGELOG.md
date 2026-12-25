@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.38
+- `armada` 0.22.0: if the terminal `claude` is signed in to another account than the desktop app, the hub shows that account's own quota card: plan, 5-hour and weekly use, resets, when it was read. It comes from `claude -p /usage`, costs no tokens and is read about every 15 minutes while the hub is open. With one account nothing changes. Four cards sit in two rows of two.
+- `armada` fix: Claude limits are cached per account, so a terminal session on another account cannot change the main card or the BRAKE warning.
+- Optional: `templates/optional/second-account`, a skill that hands work to that second account. It is off until you copy it to `~/.claude/skills/`; then it also shows in the command guide.
+
 ## 1.37
 - `armada` 0.21.1: quota cards no longer guess when a window fills. The weekly one shows its reset day and hour ("Sat 09:00 · 1d 12h left"), the 5-hour one the time left.
 - New projects get a short `verify` skill (`.claude/skills/verify`): run the app, go through the changed flow, try to break it, report what you saw. Fill in the project's commands on first use. `/init-memory` adds it to an existing project too, and leaves files you already have alone.
